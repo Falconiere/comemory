@@ -21,6 +21,8 @@ pub mod holds;
 pub mod keying;
 /// One legacy pass: the old protocol under the same loop.
 pub mod legacy_pass;
+/// One page of local feed rows copied into the outbox.
+mod local_feed;
 /// Which protocol a key speaks.
 pub mod negotiate;
 /// The network state a key carries between passes.

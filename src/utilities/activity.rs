@@ -228,6 +228,31 @@ pub fn record(
     }
 }
 
+/// Record one command from `result` and return it unchanged.
+///
+/// `summary` runs only on `Ok`. A failure records [`Outcome::Failed`] and
+/// carries no summary. The caller's `Result` is what comes back — recording
+/// never turns a success into a failure or the reverse.
+pub fn finish<T>(
+    ctx: &mut Ctx<'_>,
+    command: &'static str,
+    started: Instant,
+    repo: Option<&str>,
+    result: Result<T>,
+    summary: impl FnOnce(&T) -> Value,
+) -> Result<T> {
+    let summarized = match &result {
+        Ok(value) => Ok(summary(value)),
+        Err(error) => Err(error),
+    };
+    let outcome = match &summarized {
+        Ok(value) => Outcome::Ok(value),
+        Err(error) => Outcome::Failed(error),
+    };
+    record_in(ctx, command, started, &outcome, repo);
+    result
+}
+
 /// [`record`] for a core that has a [`Ctx`] rather than a bare connection —
 /// what every instrumented core actually calls, once, as its last act.
 ///

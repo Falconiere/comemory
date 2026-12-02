@@ -18,7 +18,7 @@ use crate::domains::retrieval::code_search_result::SearchCodeResult;
 use crate::domains::retrieval::{code_search, pipeline};
 use crate::prelude::*;
 use crate::store::{Connection, code_row};
-use crate::utilities::activity::{self, Outcome, command};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 use crate::utilities::pagination::{PageWindow, page_meta, page_window};
 
@@ -62,26 +62,21 @@ pub fn run(ctx: &mut Ctx<'_>, req: Request, track: bool) -> Result<SearchCodeRes
     let repo = req.repo.clone();
     let lang = req.lang.clone();
     let result = search(ctx, req, track);
-    let summary = result.as_ref().map(|r| {
-        serde_json::json!({
-            "query": query,
-            "hits": r.hits.len(),
-            "lang": lang,
-            "query_id": r.query_id,
-        })
-    });
-    let outcome = match &summary {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
-    activity::record_in(
+    activity::finish(
         ctx,
         command::SEARCH_CODE,
         started,
-        &outcome,
         repo.as_deref(),
-    );
-    result
+        result,
+        |found| {
+            serde_json::json!({
+                "query": query,
+                "hits": found.hits.len(),
+                "lang": lang,
+                "query_id": found.query_id,
+            })
+        },
+    )
 }
 
 /// The code search itself, wrapped by [`run`] so the activity row is written

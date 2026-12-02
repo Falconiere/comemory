@@ -4,23 +4,16 @@
 //! answers `503 restore_unverified` while a restore of this engine is
 //! unverified (`replica::restore_state`, #256).
 
-use std::time::Instant;
-
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
-use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 
 use crate::domains::sync::exchange::{self, CodeImportRequest, ImportRequest};
-use crate::domains::sync::replica::restore_state;
-use crate::prelude::*;
 use crate::serve::AppState;
-use crate::serve::routes::{RouteEntry, guard_mutating, respond};
-use crate::utilities::activity::Origin;
-use crate::utilities::blocking::run_blocking;
-use crate::utilities::context::Ctx;
+use crate::serve::routes::RouteEntry;
+use crate::serve::routes::sync_handle::{Admission, Gate, handle};
 
 const DEFAULT_CHANGES_LIMIT: usize = 100;
 
@@ -74,9 +67,14 @@ pub fn router(_state: AppState) -> Router<AppState> {
                  headers: HeaderMap,
                  Query(q): Query<ChangesQuery>| {
                     let origin = state.http_origin(&headers);
-                    handle(state, "sync.changes", Gate::Read, origin, move |ctx| {
-                        exchange::changes::run(ctx, q.since, q.limit)
-                    })
+                    handle(
+                        state,
+                        "sync.changes",
+                        Gate::Read,
+                        origin,
+                        Admission::Memory,
+                        move |ctx| exchange::changes::run(ctx, q.since, q.limit),
+                    )
                 },
             ),
         )
@@ -90,6 +88,7 @@ pub fn router(_state: AppState) -> Router<AppState> {
                     "sync.manifest",
                     Gate::Read,
                     origin,
+                    Admission::Memory,
                     exchange::manifest::run,
                 )
             }),
@@ -104,9 +103,14 @@ pub fn router(_state: AppState) -> Router<AppState> {
                  Json(req): Json<ImportRequest>| {
                     let author = author_from_headers(&headers);
                     let origin = state.http_origin(&headers);
-                    handle(state, "sync.import", Gate::Write, origin, move |ctx| {
-                        exchange::import::run(ctx, req, author.as_deref())
-                    })
+                    handle(
+                        state,
+                        "sync.import",
+                        Gate::Write,
+                        origin,
+                        Admission::Memory,
+                        move |ctx| exchange::import::run(ctx, req, author.as_deref()),
+                    )
                 },
             ),
         )
@@ -123,6 +127,7 @@ pub fn router(_state: AppState) -> Router<AppState> {
                         "sync.code.manifest",
                         Gate::Read,
                         origin,
+                        Admission::Memory,
                         move |ctx| exchange::code_manifest::run(ctx, &q.repo),
                     )
                 },
@@ -136,9 +141,14 @@ pub fn router(_state: AppState) -> Router<AppState> {
                  headers: HeaderMap,
                  Json(req): Json<CodeImportRequest>| {
                     let origin = state.http_origin(&headers);
-                    handle(state, "sync.code.import", Gate::Write, origin, move |ctx| {
-                        exchange::code_import::run(ctx, req)
-                    })
+                    handle(
+                        state,
+                        "sync.code.import",
+                        Gate::Write,
+                        origin,
+                        Admission::Memory,
+                        move |ctx| exchange::code_import::run(ctx, req),
+                    )
                 },
             ),
         )
@@ -161,48 +171,6 @@ fn default_changes_limit() -> usize {
 #[derive(Debug, Deserialize)]
 struct CodeManifestQuery {
     repo: String,
-}
-
-/// Whether a route writes to the store — a write takes the read-only /
-/// write-permit gate first and holds the permit for the whole batch.
-#[derive(Clone, Copy)]
-enum Gate {
-    Read,
-    Write,
-}
-
-/// One request: gate it, open the shared connection off the runtime, refuse
-/// an unverified restore, run `f` over a borrowed [`Ctx`], and envelope the
-/// result under `command`.
-async fn handle<T, F>(
-    state: AppState,
-    command: &'static str,
-    gate: Gate,
-    origin: Origin,
-    f: F,
-) -> Response
-where
-    T: serde::Serialize + Send + 'static,
-    F: FnOnce(&mut Ctx<'_>) -> Result<T> + Send + 'static,
-{
-    let started = Instant::now();
-    let permit = match gate {
-        Gate::Read => None,
-        Gate::Write => match guard_mutating(command, &state) {
-            Ok(permit) => Some(permit),
-            Err(resp) => return *resp,
-        },
-    };
-    let result = run_blocking(move || {
-        let _permit = permit;
-        let cfg = state.cfg();
-        let mut conn = state.conn()?;
-        restore_state::refuse_unverified(state.paths(), &conn)?;
-        let mut ctx = Ctx::borrowed(state.paths(), &cfg, &mut conn).with_origin(origin);
-        f(&mut ctx)
-    })
-    .await;
-    respond(command, result, started)
 }
 
 /// Read optional author override from `X-Comemory-Author`.

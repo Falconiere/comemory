@@ -10,11 +10,8 @@
 //! against the stream identity (`replica::restore_state::admit`) before its
 //! core. The cores live in [`crate::domains::sync::replica`].
 
-use std::time::Instant;
-
 use axum::extract::{Query, State};
 use axum::http::HeaderMap;
-use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
@@ -22,12 +19,11 @@ use serde::de::DeserializeOwned;
 
 use crate::domains::sync::replica::contract::ImportRequest;
 use crate::domains::sync::replica::contract_views::{ActivateRequest, StageRequest};
-use crate::domains::sync::replica::{accept, changes, events, manifest, restore_state, staging};
+use crate::domains::sync::replica::{accept, changes, events, manifest, staging};
 use crate::prelude::*;
 use crate::serve::AppState;
-use crate::serve::routes::{RouteEntry, guard_mutating, respond};
-use crate::utilities::activity::Origin;
-use crate::utilities::blocking::run_blocking;
+use crate::serve::routes::RouteEntry;
+use crate::serve::routes::sync_handle::{Admission, Gate, handle};
 use crate::utilities::context::Ctx;
 
 /// Positions returned when a caller names no limit.
@@ -119,7 +115,14 @@ where
         get(
             move |State(state): State<AppState>, headers: HeaderMap, Query(q): Query<FeedQuery>| {
                 let origin = state.http_origin(&headers);
-                handle(state, command, Gate::Read, origin, move |ctx| core(ctx, q))
+                handle(
+                    state,
+                    command,
+                    Gate::Read,
+                    origin,
+                    Admission::Replica,
+                    move |ctx| core(ctx, q),
+                )
             },
         ),
     )
@@ -140,9 +143,14 @@ where
         post(
             move |State(state): State<AppState>, headers: HeaderMap, Json(req): Json<B>| {
                 let origin = state.http_origin(&headers);
-                handle(state, command, Gate::Write, origin, move |ctx| {
-                    core(ctx, req)
-                })
+                handle(
+                    state,
+                    command,
+                    Gate::Write,
+                    origin,
+                    Admission::Replica,
+                    move |ctx| core(ctx, req),
+                )
             },
         ),
     )
@@ -159,6 +167,7 @@ fn manifest_route() -> Router<AppState> {
                 "sync.replica.manifest",
                 Gate::Read,
                 origin,
+                Admission::Replica,
                 manifest::run,
             )
         }),
@@ -184,47 +193,6 @@ struct FeedQuery {
 
 fn default_limit() -> usize {
     DEFAULT_LIMIT
-}
-
-/// Whether a route writes to the store.
-#[derive(Clone, Copy)]
-enum Gate {
-    Read,
-    Write,
-}
-
-/// One request: gate it, open the shared connection off the runtime, refuse
-/// an unverified restore and check the database against the stream identity,
-/// run `f` over a borrowed [`Ctx`], and envelope the result under `command`.
-async fn handle<T, F>(
-    state: AppState,
-    command: &'static str,
-    gate: Gate,
-    origin: Origin,
-    f: F,
-) -> Response
-where
-    T: serde::Serialize + Send + 'static,
-    F: FnOnce(&mut Ctx<'_>) -> Result<T> + Send + 'static,
-{
-    let started = Instant::now();
-    let permit = match gate {
-        Gate::Read => None,
-        Gate::Write => match guard_mutating(command, &state) {
-            Ok(permit) => Some(permit),
-            Err(resp) => return *resp,
-        },
-    };
-    let result = run_blocking(move || {
-        let _permit = permit;
-        let cfg = state.cfg();
-        let mut conn = state.conn()?;
-        restore_state::admit(state.paths(), &cfg, &mut conn)?;
-        let mut ctx = Ctx::borrowed(state.paths(), &cfg, &mut conn).with_origin(origin);
-        f(&mut ctx)
-    })
-    .await;
-    respond(command, result, started)
 }
 
 #[cfg(test)]

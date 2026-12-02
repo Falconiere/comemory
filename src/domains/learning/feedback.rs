@@ -21,7 +21,7 @@ use crate::domains::learning::telemetry::StatsDb;
 use crate::prelude::*;
 use crate::store::connection::write_transaction;
 use crate::store::retrieval_log;
-use crate::utilities::activity::{self, Outcome, command};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 use crate::utilities::id_list::{parse_id_csv, parse_symbol_id_csv};
 use crate::utilities::query_id::is_valid_query_id;
@@ -95,24 +95,18 @@ pub fn run(ctx: &mut Ctx<'_>, req: Request) -> Result<Response> {
         .cloned()
         .collect();
     let result = apply(ctx, req);
-    let summary = result.as_ref().map(|r| {
+    activity::finish(ctx, command::FEEDBACK, started, None, result, |done| {
         serde_json::json!({
-            "query_id": r.query_id,
+            "query_id": done.query_id,
             "targets": targets,
-            "used": r.used,
-            "irrelevant": r.irrelevant,
-            "used_code": r.used_code,
-            "irrelevant_code": r.irrelevant_code,
-            "provenance": r.provenance,
-            "known_query": r.known_query,
+            "used": done.used,
+            "irrelevant": done.irrelevant,
+            "used_code": done.used_code,
+            "irrelevant_code": done.irrelevant_code,
+            "provenance": done.provenance,
+            "known_query": done.known_query,
         })
-    });
-    let outcome = match &summary {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
-    activity::record_in(ctx, command::FEEDBACK, started, &outcome, None);
-    result
+    })
 }
 
 /// The verdict write itself, wrapped by [`run`] so the activity row is

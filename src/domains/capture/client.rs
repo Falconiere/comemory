@@ -75,22 +75,6 @@ pub struct PostSessionResponse {
     pub created: bool,
 }
 
-#[derive(Debug, Deserialize)]
-struct ApiEnvelope<T> {
-    ok: bool,
-    data: Option<T>,
-    #[serde(default)]
-    error: Option<ApiErrorBody>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ApiErrorBody {
-    #[serde(default)]
-    code: String,
-    #[serde(default)]
-    message: String,
-}
-
 fn http_client() -> Result<Client> {
     Client::builder()
         .timeout(HTTP_TIMEOUT)
@@ -121,7 +105,8 @@ fn parse_envelope<T: for<'de> Deserialize<'de>>(
     let status = resp.status();
     let text = resp.text().map_err(map_reqwest)?;
     if !status.is_success() {
-        if let Ok(env) = serde_json::from_str::<ApiEnvelope<T>>(&text)
+        if let Ok(env) =
+            serde_json::from_str::<crate::utilities::platform_envelope::Envelope<T>>(&text)
             && let Some(err) = env.error
         {
             return Err(Error::Other(format!(
@@ -131,20 +116,7 @@ fn parse_envelope<T: for<'de> Deserialize<'de>>(
         }
         return Err(Error::Other(format!("{ctx}: HTTP {status}: {text}")));
     }
-    let env: ApiEnvelope<T> = serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("{ctx}: envelope json: {e}; body: {text}")))?;
-    if !env.ok {
-        let err = env.error.unwrap_or_else(|| ApiErrorBody {
-            code: "unknown".into(),
-            message: text.clone(),
-        });
-        return Err(Error::Other(format!(
-            "{ctx}: {} — {}",
-            err.code, err.message
-        )));
-    }
-    env.data
-        .ok_or_else(|| Error::Other(format!("{ctx}: envelope missing data; body: {text}")))
+    crate::utilities::platform_envelope::parse_data(&text, ctx)
 }
 
 /// `GET /v1/capture/sources`.

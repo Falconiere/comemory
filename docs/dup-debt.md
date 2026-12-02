@@ -3,10 +3,10 @@
 Status: documented baseline, tracked by a count ratchet against a **pinned**
 `similarity-rs` · Owner: whoever burns a pair down next
 
-**114 near-duplicate function/method pairs at threshold 0.85**, measured with
-**`similarity-rs 0.5.0`** over the 726 production `.rs` files under `src/`. That
+**113 near-duplicate function/method pairs at threshold 0.85**, measured with
+**`similarity-rs 0.5.0`** over the 742 production `.rs` files under `src/`. That
 number and the tool that produced it are recorded together, here and in
-`dup-baseline.txt`, because either one alone is meaningless. All **114 are
+`dup-baseline.txt`, because either one alone is meaningless. All **113 are
 earned in `dup-ledger.txt`** (framework-forced / twin-table /
 documented-lifecycle / trait-impl) and **0 remain unledgered** — the hard
 residual budget (5% of the 285-pair anchor). The ledger itself is capped too:
@@ -14,6 +14,20 @@ residual budget (5% of the 285-pair anchor). The ledger itself is capped too:
 raised without a visible edit to `scripts/dup-check.sh`, and every row must
 state a reason (`scripts/lib/dup_ledger_lint.py`): a row that only restates the
 two function names and a category is rejected.
+
+**Why this number fell from 114.** `adopt_seeds::page` no longer pairs with
+`advance`: the feed-page copy it shared with `adopt::page` is
+`drain::local_feed::enqueue_absent`, and `page` is only the absence check.
+That is the one similarity pair this change burns. The same change shares the
+sync-route gate (`serve::routes::sync_handle::handle`), the activity `finish`
+frame (`utilities::activity::finish`, nine cores), one platform envelope
+reader (`utilities::platform_envelope`) and one backoff jitter
+(`drain::backoff::fraction`): jscpd 185 → 170. cargo-dupes now measures
+production code only — its `--exclude '**/tests/**'` is a path-substring
+match in 0.2.1 and excluded nothing, so test trees were counted. On the same
+tree that is exact 304 → 164 groups (5.24% of lines) and near 161 → 88
+(2.65%); the baselines are 164 and 88. No `macro_rules` wrapper was added to
+move any of these numbers.
 
 **Why this number rose from 90 (hidden pairs restored, `dedup-m2`).** The 90
 that earlier revisions of this file reported was not a measurement of the code:
@@ -350,7 +364,7 @@ Re-run the gate, or the raw scan underneath it, yourself:
 ```bash
 bash scripts/dup-check.sh         # similarity-rs function pairs + 5% unledgered ceiling
 bash scripts/jscpd-check.sh       # jscpd token clones + 5% duplicated-lines ceiling
-bash scripts/cargo-dupes-check.sh # cargo-dupes AST groups + 5% near-lines ceiling
+bash scripts/cargo-dupes-check.sh # cargo-dupes AST groups + 5% near-lines ceiling (production code only)
 just qa                           # check-all + deny + all three dup gates + machete
 
 # the raw scan the similarity-rs gate wraps
@@ -466,7 +480,6 @@ is stale.
 | `src/domains/retrieval/unified/` | 1 |
 | `src/domains/integrations/install/` | 1 |
 | `src/domains/sync/daemon/` | 1 |
-| `src/domains/sync/drain/` | 1 |
 | `src/domains/sync/replica/` | 1 |
 | **Total** | **263** |
 
@@ -878,12 +891,6 @@ to 266 as the MCP transport added three architecture tools.
 | Pair A | Pair B | Similarity | Remaining distinction |
 | --- | --- | --- | --- |
 | `src/domains/sync/daemon/supervisor.rs:356-368` function `stop` | `src/domains/sync/daemon/supervisor.rs:371-386` function `remove` | 91.29% | stop keeps the unit file; remove stops then deletes — Intent::Restart needs the first |
-
-### `src/domains/sync/drain/`
-
-| Pair A | Pair B | Similarity | Remaining distinction |
-| --- | --- | --- | --- |
-| `src/domains/sync/drain/adopt_seeds.rs:31-47` function `advance` | `src/domains/sync/drain/adopt_seeds.rs:52-92` function `page` | 85.34% | the cursor-persisting loop and the one-page worker it calls; the same split `adopt.rs`'s `from_cursor`/`page` uses, just shorter, so the two short bodies read closer together than that pair's do |
 
 ### `src/domains/sync/replica/`
 

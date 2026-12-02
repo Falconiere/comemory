@@ -33,7 +33,7 @@ use crate::domains::memories::save_persist;
 use crate::domains::memories::{Kind, MemoryStore, Prior, References, Relations, SaveParams, id};
 use crate::prelude::*;
 use crate::store::{Connection, embed, vector};
-use crate::utilities::activity::{self, Outcome, command};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 use crate::utilities::digest;
 use crate::utilities::id_list::parse_id_csv;
@@ -178,14 +178,10 @@ pub fn run(
         cli_vector_stdin,
         cli_vector_csv,
     );
-    let summary = result.as_ref().map(|r| activity_summary(&asked, r));
-    let outcome = match &summary {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
     let repo = (!asked.repo.is_empty()).then_some(asked.repo.as_str());
-    activity::record_in(ctx, command::SAVE, started, &outcome, repo);
-    result
+    activity::finish(ctx, command::SAVE, started, repo, result, |saved| {
+        activity_summary(&asked, saved)
+    })
 }
 
 /// [`run`] with frontmatter carried over as [`Verbatim`] — the entry point

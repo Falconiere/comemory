@@ -35,7 +35,7 @@ One line per file, named after its primary item:
 
 | File | Primary item | Owns |
 | --- | --- | --- |
-| `activity.rs` | `Origin`, `Outcome`, `record`, `source`, `command` | The activity feed's writer: who ran a command, the command vocabulary shared with `RouteEntry::command`, and the best-effort insert every instrumented core calls when it finishes — warns and returns on any failure, exactly as `retrieval::pipeline::log_retrieval` does |
+| `activity.rs` | `Origin`, `Outcome`, `record`, `finish`, `source`, `command` | The activity feed's writer: who ran a command, the command vocabulary shared with `RouteEntry::command`, and the best-effort insert every instrumented core calls when it finishes — warns and returns on any failure, exactly as `retrieval::pipeline::log_retrieval` does. `finish` is that insert wrapped around a core `Result` |
 | `blocking.rs` | `run_blocking` | Run a closure on the blocking-thread-pool, flattening a task panic into `crate::Error`; the connection-lock bridge `serve` and `mcp` both call so a guard never crosses an `.await` |
 | `canonical_json.rs` | `to_bytes`, `bytes_and_digest`, `digest_of` | Sorted-key JSON encoding and its SHA-256 digest — the one form a replicated payload is hashed and stored under, so two machines that build the same payload in different key orders agree on its digest |
 | `context.rs` | `Ctx` | The execution context every command core runs against: `Paths` + `Config` plus a borrowed or lazily opened connection, so conn-free commands never touch the database and a job worker gets exactly one connection |
@@ -51,6 +51,7 @@ One line per file, named after its primary item:
 | `id_list.rs` | `csv_unique` | Comma-separated flag values split, trimmed, de-duplicated in first-mention order, plus the memory-id and symbol-id list parsers built on it |
 | `ordered_details.rs` | `OrderedDetails` | An error `details` object serialized in insertion order, so a project refusal's bytes match the platform's without enabling `serde_json`'s `preserve_order` crate-wide |
 | `pagination.rs` | `Page` | The requested `PageWindow`, the generic `{items, limit, offset, total, has_more}` envelope, the retrieval `PageMeta` cursor, and the `page_window` / `page_meta` builders — the single home of the `limit == 0` means "all" rule |
+| `platform_envelope.rs` | `parse_data` | The platform `{ok, data, error}` body shared by capture and sync. Each caller keeps its own HTTP status policy |
 | `path_containment.rs` | `resolve_within` | Canonicalize-and-contain checks: `resolve_within` for a repo-relative `file:<repo>:<path>` id and `contain_abs` for a caller-supplied absolute path; both reject `..`, absolute, NUL, and symlink escapes |
 | `private_file.rs` | `write_atomically` | A file only its owner can read (`0600`), written to a sibling temp file and renamed over the target, so a reader sees the old file or the whole new one and a failed write leaves no partial file; used for project transfer bundles |
 | `progress.rs` | `ProgressSink` | The progress / cancellation contract a long-running walk reports through and a job worker consumes |

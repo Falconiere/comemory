@@ -101,7 +101,7 @@ fn follow_coordinator(
             Err(e) if once => return Err(e),
             Err(e) => tracing::debug!(error = %e, "coordinator subscription attempt failed"),
         }
-        let delay = watch::backoff_delay(attempt, watch::rand_fraction());
+        let delay = watch::backoff_delay(attempt, crate::domains::sync::drain::backoff::fraction());
         attempt = attempt.saturating_add(1);
         std::thread::sleep(delay);
     }

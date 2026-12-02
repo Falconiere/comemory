@@ -71,23 +71,6 @@ struct WsTicket {
     ticket: String,
 }
 
-/// Platform `{ok,data,meta}` / `{ok,error,meta}` envelope.
-#[derive(Debug, Deserialize)]
-struct ApiEnvelope<T> {
-    ok: bool,
-    data: Option<T>,
-    #[serde(default)]
-    error: Option<ApiErrorBody>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ApiErrorBody {
-    #[serde(default)]
-    code: String,
-    #[serde(default)]
-    message: String,
-}
-
 /// Build a blocking client with the default timeout.
 pub(crate) fn http_client() -> Result<Client> {
     http_client_with(HTTP_TIMEOUT)
@@ -116,7 +99,7 @@ pub fn device_code(api_url: &str) -> Result<DeviceCodeResponse> {
         .json(&serde_json::json!({ "client_id": CLIENT_ID }))
         .send()
         .map_err(map_reqwest)?;
-    parse_json(resp, "device code")
+    decode_json(&success_text(resp, "device code")?, "device code")
 }
 
 /// Poll for an access token after the user approves the device code.
@@ -133,7 +116,7 @@ pub fn poll_token(api_url: &str, device_code: &str) -> Result<TokenResponse> {
         }))
         .send()
         .map_err(map_reqwest)?;
-    parse_json(resp, "device token")
+    decode_json(&success_text(resp, "device token")?, "device token")
 }
 
 /// Pull sync log entries above `since` from the platform.
@@ -305,41 +288,24 @@ pub(crate) fn managed_headers(org_key: &str, revision: i64) -> Result<HeaderMap>
     Ok(headers)
 }
 
-fn parse_json<T: for<'de> Deserialize<'de>>(
-    resp: reqwest::blocking::Response,
-    ctx: &str,
-) -> Result<T> {
+fn success_text(resp: reqwest::blocking::Response, ctx: &str) -> Result<String> {
     let status = resp.status();
     let text = resp.text().map_err(map_reqwest)?;
     if !status.is_success() {
         return Err(Error::Other(format!("{ctx}: HTTP {status}: {text}")));
     }
-    serde_json::from_str(&text).map_err(|e| Error::Other(format!("{ctx}: json: {e}; body: {text}")))
+    Ok(text)
+}
+
+fn decode_json<T: for<'de> Deserialize<'de>>(text: &str, ctx: &str) -> Result<T> {
+    serde_json::from_str(text).map_err(|e| Error::Other(format!("{ctx}: json: {e}; body: {text}")))
 }
 
 pub(crate) fn parse_envelope<T: for<'de> Deserialize<'de>>(
     resp: reqwest::blocking::Response,
     ctx: &str,
 ) -> Result<T> {
-    let status = resp.status();
-    let text = resp.text().map_err(map_reqwest)?;
-    if !status.is_success() {
-        return Err(Error::Other(format!("{ctx}: HTTP {status}: {text}")));
-    }
-    let env: ApiEnvelope<T> = serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("{ctx}: envelope json: {e}; body: {text}")))?;
-    if !env.ok {
-        let err = env.error.unwrap_or_else(|| ApiErrorBody {
-            code: "unknown".into(),
-            message: text.clone(),
-        });
-        return Err(Error::Other(format!(
-            "{ctx}: {} — {}",
-            err.code, err.message
-        )));
-    }
-    env.data
-        .ok_or_else(|| Error::Other(format!("{ctx}: envelope missing data; body: {text}")))
+    crate::utilities::platform_envelope::parse_data(&success_text(resp, ctx)?, ctx)
 }
 
 fn parse_managed_envelope<T: for<'de> Deserialize<'de>>(

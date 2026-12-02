@@ -869,6 +869,7 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/domains/sync/drain/code_capture.rs | comemory::domains::sync::drain::code_capture; preserve | src/domains/sync/drain/tests/code_capture.rs | none | domains::sync | src/domains/sync/drain/code_capture.rs | retain |
 | src/domains/sync/drain/holds.rs | comemory::domains::sync::drain::holds; preserve | src/domains/sync/drain/tests/holds.rs | none | domains::sync | src/domains/sync/drain/holds.rs | retain |
 | src/domains/sync/drain/legacy_pass.rs | comemory::domains::sync::drain::legacy_pass; preserve | none | none | domains::sync | src/domains/sync/drain/legacy_pass.rs | retain |
+| src/domains/sync/drain/local_feed.rs | private | none | none | domains::sync | src/domains/sync/drain/local_feed.rs | retain |
 | src/domains/sync/drain/pull_rules.rs | comemory::domains::sync::drain::pull_rules; preserve | src/domains/sync/drain/tests/pull_rules.rs | none | domains::sync | src/domains/sync/drain/pull_rules.rs | retain |
 | src/domains/sync/drain/pull.rs | comemory::domains::sync::drain::pull; preserve | src/domains/sync/drain/tests/pull.rs | none | domains::sync | src/domains/sync/drain/pull.rs | retain |
 | src/domains/sync/drain/push_batch.rs | comemory::domains::sync::drain::push_batch; preserve | src/domains/sync/drain/tests/push_batch.rs | none | domains::sync | src/domains/sync/drain/push_batch.rs | retain |
@@ -951,6 +952,7 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/serve/routes/sources.rs | comemory::serve::routes::sources; preserve | src/serve/routes/tests/sources_path.rs | none | delivery::serve | src/serve/routes/sources.rs | retain |
 | src/serve/routes/stats.rs | comemory::serve::routes::stats; preserve | none | none | delivery::serve | src/serve/routes/stats.rs | retain |
 | src/serve/routes/sync.rs | comemory::serve::routes::sync; preserve | src/serve/routes/tests/sync.rs; src/serve/routes/tests/sync_code.rs | none | delivery::serve | src/serve/routes/sync.rs | retain |
+| src/serve/routes/sync_handle.rs | comemory::serve::routes::sync_handle; preserve | none | none | delivery::serve | src/serve/routes/sync_handle.rs | retain |
 | src/serve/routes/sync_replica.rs | comemory::serve::routes::sync_replica; preserve | src/serve/routes/tests/sync_replica.rs | none | delivery::serve | src/serve/routes/sync_replica.rs | retain |
 | src/serve/routes/trash.rs | comemory::serve::routes::trash; preserve | src/serve/routes/tests/trash.rs | none | delivery::serve | src/serve/routes/trash.rs | retain |
 | src/serve/scope.rs | comemory::serve::scope; preserve | src/serve/tests/scope.rs | none | delivery::serve | src/serve/scope.rs | retain |
@@ -1116,6 +1118,7 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/utilities/id_list.rs | private | src/utilities/tests/id_list.rs | none | shared::utilities | src/utilities/id_list.rs | retain |
 | src/utilities/pagination.rs | comemory::utilities::pagination; breaking 0.34.0 docs/designs/2026-09-17-domain-first-migration-inventory.md#rust-module-path-release-note-for-0340 | src/utilities/tests/pagination.rs | none | shared::utilities | src/utilities/pagination.rs | retain |
 | src/utilities/path_containment.rs | comemory::utilities::path_containment; breaking 0.34.0 docs/designs/2026-09-17-domain-first-migration-inventory.md#rust-module-path-release-note-for-0340 | src/utilities/tests/path_containment.rs | none | shared::utilities | src/utilities/path_containment.rs | retain |
+| src/utilities/platform_envelope.rs | private | none | none | shared::utilities | src/utilities/platform_envelope.rs | retain |
 | src/utilities/progress.rs | comemory::utilities::progress; breaking 0.34.0 docs/designs/2026-09-17-domain-first-migration-inventory.md#rust-module-path-release-note-for-0340 | none | none | shared::utilities | src/utilities/progress.rs | retain |
 | src/utilities/query_id.rs | comemory::utilities::query_id; breaking 0.34.0 docs/designs/2026-09-17-domain-first-migration-inventory.md#rust-module-path-release-note-for-0340 | src/utilities/tests/query_id.rs | none | shared::utilities | src/utilities/query_id.rs | retain |
 | src/utilities/ref_args.rs | comemory::utilities::ref_args; breaking 0.34.0 docs/designs/2026-09-17-domain-first-migration-inventory.md#rust-module-path-release-note-for-0340 | none | none | shared::utilities | src/utilities/ref_args.rs | retain |
