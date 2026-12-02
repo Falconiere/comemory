@@ -103,7 +103,7 @@ pub fn route_documents(
             out.push(doc_hit);
         }
     }
-    out.truncate(k.max(1));
+    out.truncate(k);
     Ok(out)
 }
 
