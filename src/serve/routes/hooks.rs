@@ -83,16 +83,10 @@ struct ListQuery {
 async fn list_hooks(State(state): State<AppState>, Query(q): Query<ListQuery>) -> Response {
     let started = Instant::now();
     let result = run_blocking(move || {
-        with_lazy_ctx(&state, |ctx| {
-            crate::domains::code::hooks::run(
-                ctx,
-                crate::domains::code::hooks::Request {
-                    repo: q.repo,
-                    enable: None,
-                    disable: None,
-                },
-            )
-        })
+        // Same containment as the write routes: an explicit repo outside the
+        // allowed roots must not be probed through a `GET` either.
+        let repo = contained(&state, q.repo.as_deref())?;
+        report(&state, repo)
     })
     .await;
     respond("hooks", result, started)
@@ -122,10 +116,7 @@ fn apply_and_report(
     state: &AppState,
     mut req: crate::domains::code::hooks::Request,
 ) -> Result<crate::domains::code::hooks::Response> {
-    if let Some(repo) = req.repo.as_deref() {
-        let canonical = contain_repo(state, repo)?;
-        req.repo = Some(canonical.to_string_lossy().into_owned());
-    }
+    req.repo = contained(state, req.repo.as_deref())?;
     let repo = req.repo.clone();
     let wrote_config = [req.enable.as_deref(), req.disable.as_deref()]
         .contains(&Some(crate::domains::code::hooks::REINFORCE_HOOK));
@@ -135,6 +126,18 @@ fn apply_and_report(
         // a config the file does not back (the `config.rs` `PUT` ordering).
         state.reload_cfg(state.paths())?;
     }
+    report(state, repo)
+}
+
+/// An explicit `repo` canonicalised through [`contain_repo`]; `None` stays
+/// `None` (the server's own cwd).
+fn contained(state: &AppState, repo: Option<&str>) -> Result<Option<String>> {
+    repo.map(|repo| Ok(contain_repo(state, repo)?.to_string_lossy().into_owned()))
+        .transpose()
+}
+
+/// All five hook rows for `repo`, toggling nothing.
+fn report(state: &AppState, repo: Option<String>) -> Result<crate::domains::code::hooks::Response> {
     with_lazy_ctx(state, |ctx| {
         crate::domains::code::hooks::run(
             ctx,

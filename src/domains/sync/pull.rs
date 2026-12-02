@@ -109,10 +109,6 @@ fn walk(
                 hold(conn, key, entry, reason, at)?;
                 stats.held += 1;
             }
-            Handled::Stalled(why) => {
-                stats.stalled = Some((entry.seq, why));
-                return Ok(cursor);
-            }
         }
         cursor = entry.seq;
     }
@@ -169,8 +165,6 @@ enum Handled {
     },
     /// A refusal with no local remedy; passed as a hold with this reason.
     Held(&'static str),
-    /// Not handled; the pull stops before it, for this reason.
-    Stalled(String),
 }
 
 /// Classify one import answer.
@@ -183,12 +177,9 @@ fn handled(result: &ImportItemResult) -> Handled {
         ImportStatus::SecretDetected => Handled::Held("secret"),
         ImportStatus::RepoNotAllowed => Handled::Held("policy"),
         ImportStatus::IdCollision => Handled::Held("id_collision"),
-        ImportStatus::Invalid => Handled::Stalled(
-            result
-                .reason
-                .clone()
-                .unwrap_or_else(|| "invalid".to_string()),
-        ),
+        // A malformed server entry never gets better by refetching; the schema's
+        // closest hold reason is `server_withheld` (the server sent what we refuse).
+        ImportStatus::Invalid => Handled::Held("server_withheld"),
     }
 }
 

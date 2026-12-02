@@ -4,7 +4,7 @@ use crate::domains::memories::MemoryStore;
 use crate::domains::memories::id::{is_valid_memory_id, memory_id};
 use crate::domains::sync::exchange::{ImportEntry, SyncRecord};
 use crate::prelude::*;
-use crate::store::{Connection, memory_purge, sync_log};
+use crate::store::{Connection, memory_purge, sync_log, sync_state};
 use crate::utilities::digest::sha256_hex;
 
 /// Rule 1 — schema/hash/id validation for upsert/restore payloads.
@@ -78,6 +78,18 @@ pub(crate) fn id_collision(
 /// Rule 6 — pusher has not yet observed a newer tombstone.
 pub(crate) fn stale_for_cursor(conn: &Connection, memory_id: &str, cursor: i64) -> Result<bool> {
     Ok(sync_log::latest_tombstone_seq(conn, memory_id)?.is_some_and(|seq| seq > cursor))
+}
+
+/// Whether this machine still owes the platform a local edit of `memory_id`:
+/// a local log entry above the lowest pushed cursor of any synced workspace
+/// (none synced yet: above zero).
+pub(crate) fn has_unpushed_local_edit(conn: &Connection, memory_id: &str) -> Result<bool> {
+    let pushed = sync_state::list(conn)?
+        .iter()
+        .map(|row| row.pushed_seq)
+        .min()
+        .unwrap_or(0);
+    sync_log::has_local_above(conn, memory_id, pushed)
 }
 
 /// Whether a soft-deleted mirror row carries `content_hash`.

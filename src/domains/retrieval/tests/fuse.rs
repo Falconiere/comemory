@@ -8,7 +8,7 @@
 //! Test mirror for `src/domains/retrieval/fuse.rs` — RRF fusion (pairwise and
 //! N-ary, weighted and unweighted).
 
-use comemory::retrieval::fuse::{RankedHit, rrf, rrf_k, rrf_multi, rrf_multi_weighted};
+use comemory::retrieval::fuse::{RankedHit, rrf_k, rrf_multi, rrf_multi_weighted};
 use proptest::prelude::*;
 
 /// Build a ranked list from ids in rank order; `score` is unused by RRF.
@@ -56,7 +56,7 @@ fn rrf_merges_two_ranked_lists() {
             score: 0.0,
         },
     ];
-    let merged = rrf(&a, &b, 4);
+    let merged = rrf_k(&a, &b, 4, 60.0);
     assert_eq!(merged.len(), 4);
     // `b` appears at rank 2 in `a` and rank 1 in `b`; `a` only at rank 1 in `a`.
     // `b` should win the merged top-1.
@@ -65,7 +65,7 @@ fn rrf_merges_two_ranked_lists() {
 
 #[test]
 fn rrf_empty_inputs_return_empty() {
-    let merged = rrf(&[], &[], 10);
+    let merged = rrf_k(&[], &[], 10, 60.0);
     assert!(merged.is_empty());
 }
 
@@ -77,7 +77,7 @@ fn rrf_truncates_to_top_k() {
             score: 0.0,
         })
         .collect();
-    let merged = rrf(&a, &[], 3);
+    let merged = rrf_k(&a, &[], 3, 60.0);
     assert_eq!(merged.len(), 3);
 }
 
@@ -97,7 +97,7 @@ fn rrf_single_list_preserves_order() {
             score: 0.0,
         },
     ];
-    let merged = rrf(&a, &[], 3);
+    let merged = rrf_k(&a, &[], 3, 60.0);
     assert_eq!(merged[0].memory_id, "x");
     assert_eq!(merged[1].memory_id, "y");
     assert_eq!(merged[2].memory_id, "z");

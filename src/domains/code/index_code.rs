@@ -332,7 +332,8 @@ fn index_repo(
         root,
         &imports_by_file,
         lookback_days,
-        git_repo.is_some(),
+        // A no-op run (nothing indexed or removed) leaves the graph inputs unchanged.
+        git_repo.is_some() && (files_indexed > 0 || removed > 0),
     );
     Ok(Response {
         repo: req.repo.clone(),

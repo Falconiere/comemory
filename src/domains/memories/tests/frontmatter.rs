@@ -68,3 +68,11 @@ fn kind_as_str_round_trips() {
     assert_eq!(Kind::parse_or_note("DECISION"), Kind::Note); // case-sensitive
     assert_eq!(Kind::parse_or_note("preference"), Kind::Note);
 }
+
+#[test]
+fn split_accepts_crlf_line_endings() {
+    let raw = "---\r\nid: a1b2c3d4\r\nkind: note\r\nrepo: r\r\ntags: []\r\nauthor: a\r\ncreated: 2026-05-17T00:00:00Z\r\nquality: 3\r\nschema: 1\r\ncontent_hash: x\r\nreferences: {symbols: [], files: []}\r\nrelations: {supersedes: [], conflicts_with: [], derived_from: []}\r\n---\r\nhello body\r\n";
+    let (fm, body) = Frontmatter::split(raw).unwrap();
+    assert_eq!(fm.id, "a1b2c3d4");
+    assert_eq!(body, "hello body\n");
+}

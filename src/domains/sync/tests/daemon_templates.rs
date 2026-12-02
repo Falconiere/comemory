@@ -39,12 +39,25 @@ fn systemd_unit_names_exec_and_data_dir() {
         Path::new("/usr/bin/comemory"),
         Path::new("/home/u/.comemory"),
     );
-    assert!(
-        body.contains("ExecStart=/usr/bin/comemory --data-dir /home/u/.comemory sync daemon run")
-    );
-    assert!(body.contains("COMEMORY_DATA_DIR=/home/u/.comemory"));
+    assert!(body.contains(
+        r#"ExecStart="/usr/bin/comemory" --data-dir "/home/u/.comemory" sync daemon run"#
+    ));
+    assert!(body.contains(r#"Environment="COMEMORY_DATA_DIR=/home/u/.comemory""#));
     assert!(body.contains("WantedBy=default.target"));
     assert!(body.contains("Restart=on-failure"));
     assert!(body.contains("Environment=COMEMORY_DAEMON_SUPERVISOR=systemd"));
     assert_eq!(body.matches("Environment=").count(), 2, "no other env key");
+}
+
+#[test]
+fn systemd_unit_quotes_a_data_dir_with_a_space_dollar_percent_and_quote() {
+    let body = render_systemd_unit(
+        Path::new("/usr/bin/comemory"),
+        Path::new(r#"/home/u/my $dir 100% "x""#),
+    );
+    assert!(body.contains(
+        r#"ExecStart="/usr/bin/comemory" --data-dir "/home/u/my $$dir 100%% \"x\"" sync daemon run"#
+    ));
+    assert!(body.contains(r#"Environment="COMEMORY_DATA_DIR=/home/u/my $dir 100%% \"x\"""#));
+    assert!(body.contains("WorkingDirectory=/home/u/my $dir 100%% \"x\"\n"));
 }

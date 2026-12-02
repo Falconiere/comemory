@@ -98,7 +98,7 @@ fn resolve_memory_references(
 /// materialize a `document → document` `references_document` edge for
 /// each unique resolution. An unresolved or ambiguous target is a
 /// `tracing::debug!` diagnostic, never a guessed edge.
-fn resolve_markdown_links(
+pub fn resolve_markdown_links(
     conn: &Connection,
     source_id: &str,
     repo: Option<&str>,

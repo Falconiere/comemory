@@ -85,6 +85,40 @@ fn run_second_run_reports_zero_files_indexed_when_unchanged() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn run_skips_an_unreadable_file_without_purging_its_rows() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempdir().expect("tempdir");
+    let workspace = tempdir().expect("workspace");
+    let repo = git_sample::build_sample_repo(workspace.path());
+    let (paths, cfg, mut conn) = ctx_over(home.path());
+    let req = || crate::domains::code::index_code::Request {
+        repo: "sample".into(),
+        path: repo.to_str().expect("utf8 path").to_string(),
+        mode: comemory::domains::code::index_code::IndexMode::Incremental,
+    };
+    let count = |conn: &rusqlite::Connection| -> i64 {
+        conn.query_row(
+            "SELECT count(*) FROM code_symbols WHERE repo = 'sample'",
+            [],
+            |r| r.get(0),
+        )
+        .expect("count")
+    };
+    let mut ctx = Ctx::borrowed(&paths, &cfg, &mut conn);
+    crate::domains::code::index_code::run(&mut ctx, req()).expect("first run");
+    let before = count(&conn);
+    let file = repo.join("src.rs");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).expect("chmod");
+    let mut ctx = Ctx::borrowed(&paths, &cfg, &mut conn);
+    let second = crate::domains::code::index_code::run(&mut ctx, req());
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("restore");
+    let second = second.expect("an unreadable file must not fail the run");
+    assert_eq!(second.removed, 0, "a skipped file is not a deleted file");
+    assert_eq!(count(&conn), before, "existing rows must survive the skip");
+}
+
 #[test]
 fn full_mode_re_extracts_an_unchanged_file_and_preserves_its_code_vectors() {
     // Full re-extraction keeps vectors whose source symbols are unchanged.

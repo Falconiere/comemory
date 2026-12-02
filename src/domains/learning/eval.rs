@@ -107,6 +107,12 @@ pub fn effective_config<'a>(
 /// (tracking off — measurement must not feed the signals it measures),
 /// then record this run in `eval_runs` (`kind = "eval"`).
 pub fn run(ctx: &mut Ctx<'_>, req: Request) -> Result<EvalReport> {
+    run_with(ctx, req, true)
+}
+
+/// [`run`] with the `eval_runs` write switchable: a read-only server scores
+/// the pipeline but must not insert the row (`record = false`).
+pub fn run_with(ctx: &mut Ctx<'_>, req: Request, record: bool) -> Result<EvalReport> {
     // `current_knobs_json` reads back the EFFECTIVE config, so the recorded
     // row carries the override verbatim.
     let cfg = effective_config(ctx.cfg, req.knobs.as_ref())?;
@@ -118,6 +124,9 @@ pub fn run(ctx: &mut Ctx<'_>, req: Request) -> Result<EvalReport> {
         req.golden_only,
     )?;
     let report = runner::run_eval(&cfg, &*conn, &pairs, req.k)?;
+    if !record {
+        return Ok(report);
+    }
     record_run(
         conn,
         RunOutcome {

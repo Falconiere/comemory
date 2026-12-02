@@ -17,9 +17,10 @@ use serde::Deserialize;
 use serde::Serialize;
 
 use crate::domains::sync::auth_file::AuthFile;
+use crate::domains::sync::client::http_client;
 use crate::domains::sync::cloud::CLIENT_ID;
 use crate::prelude::*;
-use crate::utilities::fetch::{self, Request};
+use crate::utilities::http_error::map_reqwest;
 
 const GRANT_TYPE: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const DEFAULT_INTERVAL_SECS: u64 = 5;
@@ -157,13 +158,7 @@ pub fn org_status(
     recorded: Option<&AuthFile>,
 ) -> Result<StatusReport> {
     let url = format!("{api_url}/v1/sync/manifest");
-    let auth = format!("Bearer {secret}");
-    let resp = fetch::exchange(&Request {
-        method: "GET",
-        url: &url,
-        headers: &[("Authorization", auth.as_str())],
-        body: None,
-    })?;
+    let resp = send(&url, http_client()?.get(&url).bearer_auth(secret))?;
     if resp.status == 401 || resp.status == 403 {
         return Ok(StatusReport {
             authenticated: false,
@@ -189,13 +184,8 @@ pub fn org_status(
 
 fn request_device_code(api_url: &str) -> Result<DeviceCodeResponse> {
     let url = format!("{api_url}/auth/device/code");
-    let body = serde_json::json!({ "client_id": CLIENT_ID }).to_string();
-    let resp = fetch::exchange(&Request {
-        method: "POST",
-        url: &url,
-        headers: &[("Content-Type", "application/json")],
-        body: Some(&body),
-    })?;
+    let body = serde_json::json!({ "client_id": CLIENT_ID });
+    let resp = send(&url, http_client()?.post(&url).json(&body))?;
     if !(200..300).contains(&resp.status) {
         return Err(http_err(&url, resp.status, &resp.body));
     }
@@ -208,8 +198,8 @@ fn poll_access_token(api_url: &str, code: &DeviceCodeResponse) -> Result<String>
         "grant_type": GRANT_TYPE,
         "device_code": code.device_code,
         "client_id": CLIENT_ID,
-    })
-    .to_string();
+    });
+    let client = http_client()?;
     let deadline = Instant::now() + Duration::from_secs(code.expires_in.max(1));
     let mut interval = Duration::from_secs(code.interval.unwrap_or(DEFAULT_INTERVAL_SECS).max(1));
     loop {
@@ -219,12 +209,7 @@ fn poll_access_token(api_url: &str, code: &DeviceCodeResponse) -> Result<String>
             ));
         }
         thread::sleep(interval);
-        let resp = fetch::exchange(&Request {
-            method: "POST",
-            url: &url,
-            headers: &[("Content-Type", "application/json")],
-            body: Some(&body),
-        })?;
+        let resp = send(&url, client.post(&url).json(&body))?;
         if (200..300).contains(&resp.status) {
             return parse_access_token(&resp.body);
         }
@@ -246,21 +231,33 @@ fn poll_access_token(api_url: &str, code: &DeviceCodeResponse) -> Result<String>
 
 fn mint_org_key(api_url: &str, access_token: &str) -> Result<MintResponse> {
     let url = format!("{api_url}/v1/device/mint-org-key");
-    let auth = format!("Bearer {access_token}");
-    let body = "{}".to_string();
-    let resp = fetch::exchange(&Request {
-        method: "POST",
-        url: &url,
-        headers: &[
-            ("Authorization", auth.as_str()),
-            ("Content-Type", "application/json"),
-        ],
-        body: Some(&body),
-    })?;
+    let request = http_client()?
+        .post(&url)
+        .bearer_auth(access_token)
+        .json(&serde_json::json!({}));
+    let resp = send(&url, request)?;
     if resp.status != 201 && !(200..300).contains(&resp.status) {
         return Err(http_err(&url, resp.status, &resp.body));
     }
     Ok(serde_json::from_str(&resp.body)?)
+}
+
+/// Status + body of one request. Non-2xx is **not** an error — the device-token
+/// poll needs the 400 `authorization_pending` body. The bearer travels in a
+/// header of this process, never in a child's argv.
+fn send(url: &str, request: reqwest::blocking::RequestBuilder) -> Result<Response> {
+    let unreachable = |e: reqwest::Error| {
+        Error::Unavailable(format!("could not fetch {url}: {}", map_reqwest(e)))
+    };
+    let resp = request.send().map_err(unreachable)?;
+    let status = resp.status().as_u16();
+    let body = resp.text().map_err(unreachable)?;
+    Ok(Response { status, body })
+}
+
+struct Response {
+    status: u16,
+    body: String,
 }
 
 fn parse_access_token(body: &str) -> Result<String> {

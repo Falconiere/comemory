@@ -44,7 +44,7 @@ fn insert_then_match_finds_the_row() {
         "guide.md",
     );
 
-    let hits = document_fts::search(&conn, "cargo install", 10).expect("search");
+    let hits = document_fts::search(&conn, "cargo install", 10, None).expect("search");
     assert_eq!(hits.len(), 1);
     assert_eq!(local_id(&hits[0].source), "doc-a");
     assert_eq!(hits[0].ordinal, 0);
@@ -74,7 +74,7 @@ fn delete_document_removes_all_its_chunks() {
 
     document_fts::delete_document(&conn, "doc-b").expect("delete");
 
-    let hits = document_fts::search(&conn, "needle", 10).expect("search");
+    let hits = document_fts::search(&conn, "needle", 10, None).expect("search");
     assert!(hits.is_empty(), "deleted document's chunks must not match");
 }
 
@@ -100,7 +100,7 @@ fn search_ranks_the_denser_match_first() {
         "guide.md",
     );
 
-    let hits = document_fts::search(&conn, "rate limiter", 10).expect("search");
+    let hits = document_fts::search(&conn, "rate limiter", 10, None).expect("search");
     assert!(!hits.is_empty());
     assert_eq!(
         local_id(&hits[0].source),
@@ -114,12 +114,12 @@ fn empty_query_and_zero_k_return_empty() {
     let (conn, _tmp) = open_db();
     seed(&conn, "doc-c", 0, "T", "", "content", "c.md");
     assert!(
-        document_fts::search(&conn, "", 10)
+        document_fts::search(&conn, "", 10, None)
             .expect("search")
             .is_empty()
     );
     assert!(
-        document_fts::search(&conn, "content", 0)
+        document_fts::search(&conn, "content", 0, None)
             .expect("search")
             .is_empty()
     );

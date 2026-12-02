@@ -248,8 +248,13 @@ pub(crate) fn emit_run(json_flag: bool, workspace: &str, stats: &RunStats) -> Re
     if let Some(p) = &stats.push {
         writeln!(
             out,
-            "Pushed {} entries (skip_repos={}, blocked_repo={}, blocked_secrets={}, rejected_repo={})",
-            p.pushed, p.skipped_config, p.blocked_repo, p.blocked_secrets, p.rejected_repo
+            "Pushed {} entries (skip_repos={}, blocked_repo={}, blocked_secrets={}, rejected_repo={}, refused={})",
+            p.pushed,
+            p.skipped_config,
+            p.blocked_repo,
+            p.blocked_secrets,
+            p.rejected_repo,
+            p.refused
         )?;
     }
     if let Some(r) = stats.refresh.as_ref().filter(|r| r.checked > 0) {

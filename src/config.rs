@@ -15,7 +15,7 @@ pub mod patch;
 pub mod paths;
 /// The `[retrieval]` section and its file overlay.
 pub mod retrieval;
-/// The plain `[git]`, `[embeddings]` and `[output]` value sections.
+/// The plain `[git]` value section.
 pub mod sections;
 /// The `[sync]` and `[embed]` sections.
 pub mod sync;

@@ -13,8 +13,6 @@ use comemory::config::file::{AutoReindexMode, Config, PruneConfig, RankConfig};
 #[test]
 fn defaults_match_spec() {
     let c = Config::defaults();
-    assert_eq!(c.embeddings.memory_model, "nomic-embed-text-v1.5-Q");
-    assert_eq!(c.embeddings.code_model, "jina-embeddings-v2-base-code-Q");
     assert!(matches!(c.indexing.auto_reindex, AutoReindexMode::Lazy));
     assert_eq!(c.indexing.auto_reindex_threshold_ms, 200);
     assert_eq!(c.retrieval.memory_threshold, 0.55);

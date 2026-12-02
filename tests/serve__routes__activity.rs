@@ -237,3 +237,20 @@ fn the_route_table_lists_the_feed_as_a_read() {
         "reading the feed writes nothing, so a read-only server serves both"
     );
 }
+
+#[test]
+fn the_query_token_form_authenticates_the_activity_routes_without_a_header() {
+    let home = ServeHome::new();
+    for path in ["/activity/events", "/activity"] {
+        // `send` returns once the headers land, so the open SSE body does not
+        // trip the timeout; a hang before the headers fails the test.
+        let status = Client::new()
+            .get(format!("{}?token={}", home.url(path), home.token()))
+            .timeout(std::time::Duration::from_secs(10))
+            .send()
+            .expect("response headers")
+            .status()
+            .as_u16();
+        assert_eq!(status, 200, "GET {path}?token= must authenticate");
+    }
+}

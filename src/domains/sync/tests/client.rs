@@ -35,17 +35,6 @@ fn repositories() -> BTreeMap<String, String> {
 }
 
 #[test]
-fn device_code_and_token_roundtrip() {
-    let server = SyncPlatformServer::start_default();
-    let code = client::device_code(&server.base).expect("device code");
-    assert_eq!(code.device_code, "dc-1");
-    assert_eq!(code.interval, 1);
-
-    let token = client::poll_token(&server.base, &code.device_code).expect("token");
-    assert_eq!(token.access_token.as_deref(), Some("dev-access-token"));
-}
-
-#[test]
 fn sends_no_workspace_header_on_any_sync_route() {
     // The org key already names the workspace. If the header came back, a
     // caller could ask for a workspace the key cannot reach — so this asserts

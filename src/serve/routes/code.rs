@@ -22,7 +22,7 @@ use crate::serve::AppState;
 use crate::serve::envelope::Envelope;
 use crate::serve::jobs;
 use crate::serve::query_or_json::QueryOrJson;
-use crate::serve::routes::mutate_response::with_lazy_ctx;
+use crate::serve::routes::mutate_response::{job_value, with_lazy_ctx};
 use crate::serve::routes::{RouteEntry, accepted, guard_job, index_runs, respond, track_for};
 use crate::serve::scope::RepoScope;
 use crate::utilities::activity::Origin;
@@ -108,8 +108,7 @@ async fn handle(state: AppState, req: retrieval::search_code::Request, origin: O
 fn run(state: AppState, req: retrieval::search_code::Request, origin: Origin) -> Result<Value> {
     let track = track_for(&state)?;
     let cfg = state.cfg();
-    let mut conn = state.conn()?;
-    let mut ctx = Ctx::borrowed(state.paths(), &cfg, &mut conn).with_origin(origin);
+    let mut ctx = Ctx::lazy(state.paths(), &cfg).with_origin(origin);
     let result = retrieval::search_code::run(&mut ctx, req, track)?;
     let envelope =
         code_search_result::envelope(&result.hits, result.query_id.as_deref(), result.meta);
@@ -199,10 +198,9 @@ async fn code_ingest(State(state): State<AppState>, body: String) -> Response {
         "ingest-code",
         true,
         move || {
-            let resp = with_lazy_ctx(&job_state, |ctx| {
+            job_value(&job_state, |ctx| {
                 crate::domains::code::ingest_code::run(ctx, &body)
-            })?;
-            serde_json::to_value(resp).map_err(Error::Json)
+            })
         },
     );
     accepted("ingest-code", job, started)

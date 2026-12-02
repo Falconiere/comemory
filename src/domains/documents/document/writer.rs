@@ -198,6 +198,7 @@ fn extract_and_write(
         }
     };
     let document_id = fingerprint::document_id_of(stat.file_id);
+    let is_new = documents::get_document(conn, &document_id)?.is_none();
     write_indexed(
         conn,
         repo,
@@ -219,6 +220,9 @@ fn extract_and_write(
         stat.relative_path,
         &extracted.links,
     )?;
+    if is_new {
+        super::inbound::resolve(conn, stat, &document_id)?;
+    }
     Ok(UpdateOutcome::Indexed { document_id })
 }
 

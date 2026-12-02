@@ -21,6 +21,7 @@ pub mod extract;
 pub mod fingerprint;
 /// HTML/XHTML extraction via the `tl` crate.
 pub mod html;
+mod inbound;
 mod relabel;
 /// Per-file index writer: content hashing, extraction, and the
 /// one-transaction row replacement that keeps `source_files`/

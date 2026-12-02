@@ -17,7 +17,8 @@
 //! **cwd semantics.** `ref_file`/`ref_symbol` anchoring resolves the git
 //! working-tree root via `git2::Repository::discover(cwd)`. Over HTTP this
 //! is the **server process's** cwd, not the client's — documented API
-//! behavior (spec §Architecture); deterministic anchoring needs explicit
+//! behavior (spec §Architecture) — except that an indexed `repo`'s registered
+//! root wins over the cwd; deterministic anchoring needs explicit
 //! `repo:`-qualified `ref_file`/`ref_symbol` values. An in-process caller
 //! that already holds qualified references — `memories::update`'s superseding
 //! re-save — hands them to [`run_with`] as [`Verbatim`] instead, which never
@@ -38,6 +39,7 @@ use crate::utilities::context::Ctx;
 use crate::utilities::digest;
 use crate::utilities::id_list::parse_id_csv;
 use crate::utilities::ref_args;
+use crate::utilities::repo_root::RootOverrides;
 
 /// `comemory save` / `POST /api/v1/memories` request. The stdin/`-` body
 /// convenience is CLI-only — `body` is a required JSON field over HTTP.
@@ -201,6 +203,9 @@ pub fn run_with(
     let title = req.title.take();
     req.body = fold_title(title.as_deref(), &req.body);
     req.body.truncate(req.body.trim_end().len());
+    if req.body.trim().is_empty() {
+        return Err(Error::BadRequest("memory body must not be empty".into()));
+    }
     let cfg = ctx.cfg;
     let paths = ctx.paths;
     // Content-derived id is known before any write, so `supersedes` and the
@@ -213,7 +218,7 @@ pub fn run_with(
         conflicts_with: verbatim.conflicts_with,
         derived_from: verbatim.derived_from,
     };
-    let (references, mut ref_warnings) = collect_refs(&req, verbatim.references)?;
+    let (references, mut ref_warnings) = collect_refs(ctx, &req, verbatim.references)?;
 
     // Validation is now behind us — safe to touch the filesystem/DB/stdin.
     // Mirrors `cli::save::run`'s original ordering exactly (AC-13): a
@@ -330,8 +335,12 @@ pub(crate) fn validate_quality(quality: u8) -> Result<()> {
 /// Collect `ref_file`/`ref_symbol` against the discovered repo root (see
 /// the module doc for the HTTP cwd caveat), placed after `carried` — the
 /// [`Verbatim`] references, which skip that qualification entirely.
-fn collect_refs(req: &Request, carried: References) -> Result<(References, Vec<String>)> {
-    let repo_root = resolve_repo_root();
+fn collect_refs(
+    ctx: &mut Ctx<'_>,
+    req: &Request,
+    carried: References,
+) -> Result<(References, Vec<String>)> {
+    let repo_root = registered_root(ctx, req).or_else(resolve_repo_root);
     let (collected, warnings) = ref_args::collect(
         &req.ref_file,
         &req.ref_symbol,
@@ -364,6 +373,20 @@ fn build_params<'a>(
         references,
         created: prior.map(|p| p.created),
     }
+}
+
+/// The indexed root of `req.repo`, so a save for repo B never pins its refs to
+/// the cwd repo A. Consulted only when refs are present and a database already
+/// exists (validation must not create one); `None` when `repo` is not indexed.
+fn registered_root(ctx: &mut Ctx<'_>, req: &Request) -> Option<PathBuf> {
+    if req.repo.is_empty()
+        || (req.ref_file.is_empty() && req.ref_symbol.is_empty())
+        || !ctx.paths.db_path().exists()
+    {
+        return None;
+    }
+    let conn = ctx.conn().ok()?;
+    crate::utilities::repo_root::resolve_root(conn, &req.repo, &RootOverrides::new()).ok()
 }
 
 /// Discover the git working-tree root containing the process cwd, or `None`

@@ -16,7 +16,7 @@ use std::path::Path;
 use crate::prelude::*;
 use crate::store::{
     Connection, rebuild_copy_code, rebuild_copy_documents, rebuild_copy_learning,
-    rebuild_copy_projects,
+    rebuild_copy_memory, rebuild_copy_projects,
 };
 
 /// Attach `old_db` as `old` and copy the code-index, learning, and
@@ -36,6 +36,7 @@ pub fn copy_preserved_tables_from_old(conn: &mut Connection, old_db: &Path) -> R
     let copy_result = rebuild_copy_code::copy_code_tables_inner(conn)
         .and_then(|()| rebuild_copy_learning::copy_learning_tables_inner(conn))
         .and_then(|()| rebuild_copy_documents::copy_document_tables_inner(conn))
+        .and_then(|()| rebuild_copy_memory::copy_memory_state(conn))
         .and_then(|()| rebuild_copy_projects::copy_project_tables(conn));
     // Always attempt DETACH so the connection is reusable even if the copy
     // failed. A DETACH failure is logged, never propagated: the copy's own

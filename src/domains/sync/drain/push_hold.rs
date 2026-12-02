@@ -182,7 +182,12 @@ fn secret(conn: &Connection, row: &PendingOperation) -> Result<Option<String>> {
     };
     let payload: serde_json::Value = serde_json::from_str(&bytes)?;
     let body = payload["body"].as_str().unwrap_or_default();
-    redact::scan_with_override(conn, &row.entity_key, body)
+    let extras = (
+        &payload["tags"],
+        &payload["references"],
+        &payload["relations"],
+    );
+    redact::scan_record_with_override(conn, &row.entity_key, body, &extras)
 }
 
 /// The upstream position of the deletion a restore of this entity names —

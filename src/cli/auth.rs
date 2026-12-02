@@ -88,10 +88,12 @@ fn run_login(paths: &Paths, a: LoginArgs, json_flag: bool) -> Result<()> {
             "warning: --daemon is deprecated and has no effect — the sync daemon is always ensured"
         )?;
     }
-    let mut progress = std::io::stderr().lock();
     let cfg = load_config(paths)?;
-    let established = login::establish((paths, &cfg), a.api_url.as_deref(), &mut progress)?;
-    drop(progress);
+    // The device flow uses `reqwest::blocking`, which cannot run under tokio.
+    let established = off_runtime(|| {
+        let mut progress = std::io::stderr().lock();
+        login::establish((paths, &cfg), a.api_url.as_deref(), &mut progress)
+    })?;
     let creds = &established.credentials;
     let daemon_json = DaemonLoginJson {
         running: established.daemon_running,
@@ -173,7 +175,7 @@ fn write_login_text(
 }
 
 fn run_status(paths: &Paths, a: StatusArgs, json_flag: bool) -> Result<()> {
-    match login::status(paths, a.api_url.as_deref())? {
+    match off_runtime(|| login::status(paths, a.api_url.as_deref()))? {
         Some(report) => emit_status(json_flag, paths, &report),
         None => emit_logged_out(json_flag, paths),
     }

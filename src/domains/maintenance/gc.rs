@@ -110,7 +110,18 @@ struct Sweep {
 /// to write it.
 pub fn run(ctx: &mut Ctx<'_>, _req: Request) -> Result<Response> {
     let trash_days = ctx.cfg.prune.trash_retention_days;
-    let sweep = sweep_trash(&ctx.paths.trash_dir(), trash_days);
+    // `delete` renames into `.trash` then stamps the mtime under the save
+    // lock; sweeping outside it could unlink a file in between as "too old".
+    // No trash dir means nothing to sweep, and taking the lock would create
+    // the data dir that a gc on a fresh dir must leave alone.
+    let trash_dir = ctx.paths.trash_dir();
+    let sweep = if trash_dir.is_dir() {
+        let wait = ctx.cfg.sync.pause_wait_duration()?;
+        let _guard = crate::domains::memories::save_lock::acquire_within(ctx.paths, wait)?;
+        sweep_trash(&trash_dir, trash_days)
+    } else {
+        sweep_trash(&trash_dir, trash_days)
+    };
 
     let (counts, observation_rows, activity_rows, purge, staged) = if ctx.paths.db_path().exists() {
         let retention_days = ctx.cfg.prune.learning_retention_days;

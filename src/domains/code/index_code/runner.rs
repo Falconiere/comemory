@@ -139,8 +139,7 @@ pub(super) fn walk_repo(
         if sink.is_some_and(ProgressSink::is_cancelled) {
             return Err(Error::Cancelled);
         }
-        let supported_tracked = supported_tracked(git_repo, entry.path())?;
-        match walk::index_file(
+        let indexed = walk::index_file(
             tx,
             repo,
             root,
@@ -148,19 +147,34 @@ pub(super) fn walk_repo(
             entry.path(),
             imports_by_file,
             sink,
-        )? {
-            Some(changed) => {
+        );
+        match indexed {
+            // A file that vanished or cannot be read must not abort the whole
+            // run; keep it in `seen` so its existing rows are not purged.
+            Err(Error::Io(e))
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                tracing::warn!(file = %entry.path().display(), error = %e, "index-code: skipping unreadable file");
                 seen.insert(walk::relative(root, entry.path()));
-                if changed {
-                    files_indexed += 1;
-                } else {
-                    unchanged += 1;
-                }
-            }
-            None if supported_tracked => {
                 unsupported += 1;
             }
-            None => {}
+            other => match other? {
+                Some(changed) => {
+                    seen.insert(walk::relative(root, entry.path()));
+                    if changed {
+                        files_indexed += 1;
+                    } else {
+                        unchanged += 1;
+                    }
+                }
+                None if supported_tracked(git_repo, entry.path())? => {
+                    unsupported += 1;
+                }
+                None => {}
+            },
         }
         if let Some(sink) = sink {
             sink.on_progress(i as u64 + 1, total);
@@ -187,11 +201,13 @@ fn files(root: &Path, excluded: Option<&Path>) -> Result<Vec<ignore::DirEntry>> 
 }
 
 fn supported_tracked(git: Option<&Repository>, path: &Path) -> Result<bool> {
-    let tracked = match git {
-        Some(git) => walk::tracked_file(git, path)?,
-        None => true,
-    };
-    Ok(tracked && crate::domains::code::ast::languages::detect(path).is_some())
+    if crate::domains::code::ast::languages::detect(path).is_none() {
+        return Ok(false);
+    }
+    match git {
+        Some(git) => walk::tracked_file(git, path),
+        None => Ok(true),
+    }
 }
 
 fn remove_missing(

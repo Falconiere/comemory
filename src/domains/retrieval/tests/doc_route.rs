@@ -90,7 +90,7 @@ fn guide_hit_coalesces_multiple_chunk_matches_into_one_document() {
 
     // Sanity: the raw FTS leg really does return more than one chunk hit
     // for this query, so the assertion below is not vacuous.
-    let raw = document_fts::search(&conn, "comemory", K).expect("raw search");
+    let raw = document_fts::search(&conn, "comemory", K, None).expect("raw search");
     assert!(
         raw.len() > 1,
         "expected multiple chunk hits from guide.md, got {}",
@@ -214,6 +214,43 @@ fn repo_filter_narrows_to_the_matching_repo() {
     };
     let hits = route_documents(&conn, "widget", filters, &[], K).expect("route");
     assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].document_id, id_a);
+}
+
+#[test]
+fn repo_filter_applies_before_the_top_k_cut() {
+    let tmp = TempDir::new().expect("tempdir");
+    let mut conn = open_db(&tmp);
+    let strong: &[u8] = b"# Widget\n\nwidget widget widget widget widget.\n";
+    for i in 0..3 {
+        let name = format!("b{i}.md");
+        let path = write_fixture(&tmp, &name, strong);
+        index(
+            &mut conn,
+            &path,
+            &name,
+            DocumentFormat::Markdown,
+            Some("repo-b"),
+        );
+    }
+    let weak: &[u8] = b"# Notes\n\nA long unrelated paragraph that mentions a widget once among many other words here.\n";
+    let path = write_fixture(&tmp, "a.md", weak);
+    let UpdateOutcome::Indexed { document_id: id_a } = index(
+        &mut conn,
+        &path,
+        "a.md",
+        DocumentFormat::Markdown,
+        Some("repo-a"),
+    ) else {
+        panic!("expected Indexed")
+    };
+
+    let filters = Filters {
+        repo: Some("repo-a"),
+        ..Filters::none()
+    };
+    let hits = route_documents(&conn, "widget", filters, &[], 2).expect("route");
+    assert_eq!(hits.len(), 1, "repo-a match must survive a k=2 cut");
     assert_eq!(hits[0].document_id, id_a);
 }
 
@@ -485,8 +522,8 @@ fn semantic_document_match_carries_citation_and_similarity() {
         Filters::none(),
         &[],
         K,
-        Some(&vector),
-        Some("provider"),
+        Some((&vector, "provider")),
+        0.55,
     )
     .expect("route");
     assert_eq!(hits.len(), 1);
@@ -494,4 +531,21 @@ fn semantic_document_match_carries_citation_and_similarity() {
     assert_eq!(hits[0].path, "guide.md");
     assert!(hits[0].ann.is_some());
     assert!(!hits[0].snippet.is_empty());
+
+    let mut orthogonal = vec![0.0; 1024];
+    orthogonal[1] = 1.0;
+    let far = comemory::retrieval::doc_semantic::route_documents_semantic(
+        &conn,
+        "unmatchedzyx",
+        Filters::none(),
+        &[],
+        K,
+        Some((&orthogonal, "provider")),
+        0.55,
+    )
+    .expect("route");
+    assert!(
+        far.is_empty(),
+        "a dissimilar vector must fall under the floor"
+    );
 }
