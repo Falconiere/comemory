@@ -19,7 +19,8 @@ pub struct RetrievalConfig {
     /// Minimum cosine similarity (`1.0 - distance`) for memory ANN hits.
     /// Consumed by the router's vector-consuming paths: KNN hits below
     /// this floor are dropped instead of padding the candidate pool with
-    /// nearest-but-irrelevant noise. Default `0.55`.
+    /// nearest-but-irrelevant noise. Document ANN hits share this floor.
+    /// Default `0.55`.
     pub memory_threshold: f32,
     /// Minimum cosine similarity (`1.0 - distance`) for code ANN hits,
     /// the `code_vec` counterpart of [`memory_threshold`]. Must be a

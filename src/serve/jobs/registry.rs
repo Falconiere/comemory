@@ -355,9 +355,6 @@ fn active_in(jobs: &HashMap<JobId, Job>, command: &str, repo: &str) -> Option<Jo
         .map(|job| job.id.clone())
 }
 
-/// [`active_in`] as the `409 index_running` refusal — the one place that
-/// error is built, so the route pre-check and the atomic insert gate
-/// report the identical `{repo, job_id}`.
 /// `Err(Error::Busy)` when [`MAX_QUEUED`] jobs are already waiting to start.
 fn refuse_queue_full(jobs: &HashMap<JobId, Job>) -> Result<()> {
     let queued = jobs
@@ -370,6 +367,9 @@ fn refuse_queue_full(jobs: &HashMap<JobId, Job>) -> Result<()> {
     Ok(())
 }
 
+/// [`active_in`] as the `409 index_running` refusal — the one place that
+/// error is built, so the route pre-check and the atomic insert gate
+/// report the identical `{repo, job_id}`.
 fn refuse_active(jobs: &HashMap<JobId, Job>, command: &str, repo: &str) -> Result<()> {
     match active_in(jobs, command, repo) {
         Some(job_id) => Err(Error::IndexRunning {

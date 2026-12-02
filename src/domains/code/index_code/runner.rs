@@ -159,7 +159,6 @@ pub(super) fn walk_repo(
             {
                 tracing::warn!(file = %entry.path().display(), error = %e, "index-code: skipping unreadable file");
                 seen.insert(walk::relative(root, entry.path()));
-                unsupported += 1;
             }
             other => match other? {
                 Some(changed) => {

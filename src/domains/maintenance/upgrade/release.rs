@@ -29,9 +29,11 @@ pub fn releases_url() -> Result<String> {
 pub fn validate_override(url: &str) -> Result<String> {
     let url = url.trim_end_matches('/');
     let loopback = url.strip_prefix("http://").is_some_and(|rest| {
-        let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-        let host = host.rsplit_once(':').map_or(host, |(h, _)| h);
-        matches!(host, "127.0.0.1" | "localhost")
+        // The whole authority must be the loopback host plus an optional numeric
+        // port: `127.0.0.1:1@evil.example` names `evil.example`.
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+        matches!(host, "127.0.0.1" | "localhost") && port.bytes().all(|b| b.is_ascii_digit())
     });
     if url.starts_with("https://") || loopback {
         Ok(url.to_string())

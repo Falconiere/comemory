@@ -31,6 +31,9 @@ fn plain_http_to_a_remote_host_is_refused() {
         "http://example.com/releases",
         "http://127.0.0.1.evil.com/x",
         "http://localhost.evil.com",
+        "http://127.0.0.1:1@evil.example/x",
+        "http://localhost@evil.example/",
+        "http://localhost\\@evil.example/",
         "ftp://x",
         "",
     ] {
