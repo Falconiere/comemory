@@ -254,11 +254,10 @@ things are still refused outright: a review that did not finish, and a report
 that names findings but no severity breakdown — an unclassified finding is not
 provably below the bar.
 
-Required checks on `main` are `test` and `review`. `gitleaks` and `Opengrep OSS`
-still run inside the review job on normal PRs, but they are not required: with
-the review skipped they never report on a release PR, which could then not
-merge. A finding from either blocks only if the review rates it high or
-critical. If a check is renamed, add the new name in
+Required checks on `main` are `test` and `review`. The review job runs no
+`gitleaks` or `Opengrep OSS` scan (`RUN_SECRET_SCAN` and `RUN_SAST` are off in
+`code-review.yml`); committed secrets are refused by the guardrails `secrets`
+check inside `test`. If a check is renamed, add the new name in
 branch protection or the gate silently stops blocking. If a check is removed,
 drop it from branch protection first: a required check that never reports blocks
 every PR. The required name is still `test` (the thin propagator), not
