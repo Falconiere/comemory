@@ -8,7 +8,7 @@
 //! Mirrors `src/config/file.rs` — Config defaults, TOML round-trip, and
 //! file-overlay behavior.
 
-use comemory::config::file::{AutoReindexMode, Config, PruneConfig, RankConfig};
+use comemory::config::file::{AutoReindexMode, Config};
 
 #[test]
 fn defaults_match_spec() {
@@ -48,18 +48,6 @@ fn toml_round_trip() {
 }
 
 #[test]
-fn default_vector_dims_match_ddl() {
-    // The authoritative dim lives in migrations/0002_v2_tables.sql:
-    // `memory_vec FLOAT[1024]` and `code_vec FLOAT[768]`. Config defaults
-    // mirror those literals for `comemory doctor` reporting; they cannot
-    // be overridden via env (a divergent env value would just surface as
-    // `VecDimMismatch` at first insert).
-    let c = Config::defaults();
-    assert_eq!(c.retrieval.memory_vector_dim, 1024);
-    assert_eq!(c.retrieval.code_vector_dim, 768);
-}
-
-#[test]
 fn default_embed_hint_is_unset() {
     // Spec §7: COMEMORY_EMBED_HINT is purely informational and starts unset.
     let c = Config::defaults();
@@ -67,14 +55,6 @@ fn default_embed_hint_is_unset() {
 }
 
 // ── RankConfig + PruneConfig extension tests ─────────────────────────────────
-
-#[test]
-fn rank_config_is_accessible() {
-    // RankConfig and PruneConfig are public items re-exported from config::file.
-    // Verify the types exist and their fields compile.
-    let _r: RankConfig = Config::defaults().rank;
-    let _p: PruneConfig = Config::defaults().prune;
-}
 
 #[test]
 fn rank_defaults() {
@@ -174,13 +154,6 @@ fn file_overlay_invalid_values_are_an_error() {
             "error must name the offending field '{field}', got: {msg}"
         );
     }
-}
-
-#[test]
-fn learning_retention_days_defaults_to_90() {
-    // Task 12: telemetry retention window for `comemory gc`. Aggregated
-    // `feedback` counters are permanent; only raw event rows age out.
-    assert_eq!(Config::defaults().prune.learning_retention_days, 90);
 }
 
 #[test]

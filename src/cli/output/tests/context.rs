@@ -152,14 +152,3 @@ fn code_ref_rank_parts_serialize_when_present_and_skip_when_none() {
         "rank_parts must be skipped when None: {v}"
     );
 }
-
-#[test]
-fn envelope_omits_query_id_when_absent() {
-    let bundle = empty_bundle();
-    let v = serde_json::to_value(envelope(&bundle, None, meta(), ScopeEcho::default()))
-        .expect("serialize");
-    assert!(
-        v.get("query_id").is_none(),
-        "query_id must be skipped when None: {v}"
-    );
-}

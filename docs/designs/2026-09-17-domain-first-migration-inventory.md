@@ -484,7 +484,7 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/cli/watch.rs | comemory::cli::watch; preserve | none | none | delivery::cli | src/cli/watch.rs | retain |
 | src/config.rs | comemory::config; preserve | none | none | shared::config | src/config.rs | retain |
 | src/config/activity.rs | comemory::config::activity; preserve | src/config/tests/activity.rs | none | shared::config | src/config/activity.rs | retain |
-| src/config/defaults.rs | private | src/config/tests/defaults.rs | none | shared::config | src/config/defaults.rs | retain |
+| src/config/defaults.rs | private | none | none | shared::config | src/config/defaults.rs | retain |
 | src/config/env.rs | comemory::config::env; preserve | src/config/tests/env.rs; src/config/tests/env_2.rs | none | shared::config | src/config/env.rs | retain |
 | src/config/file.rs | comemory::config::file; preserve | src/config/tests/file.rs; src/config/tests/file_2.rs | none | shared::config | src/config/file.rs | retain |
 | src/config/learning.rs | comemory::config::learning; preserve | src/config/tests/learning.rs | none | shared::config | src/config/learning.rs | retain |

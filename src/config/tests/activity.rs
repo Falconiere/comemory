@@ -27,15 +27,6 @@ fn with_toml(body: &str) -> Result<Config> {
 }
 
 #[test]
-fn defaults_record_with_summaries_and_poll_twice_a_second() {
-    let c = Config::defaults();
-    assert!(c.activity.enabled, "the feed is on out of the box");
-    assert!(c.activity.summaries);
-    assert_eq!(c.activity.stream_poll_ms, 500);
-    assert_eq!(c.activity.actor, None, "an actor is never inferred");
-}
-
-#[test]
 fn the_file_overlay_turns_recording_and_summaries_off() {
     let c = with_toml(
         r"

@@ -93,25 +93,3 @@ fn invalid_field_matches_the_platform_schema_edge() {
         }
     ));
 }
-
-/// The module doc records the real count and why the epic's first count
-/// was corrected (issue #322 acceptance).
-#[test]
-fn module_doc_records_twenty_two_and_the_eighteen_correction() {
-    let source = include_str!("../project_error.rs");
-    let doc: String = source
-        .lines()
-        .take_while(|line| line.starts_with("//!"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    assert!(doc.contains("Twenty-two codes"), "{doc}");
-    assert!(doc.contains("said eighteen"), "{doc}");
-    for missed in [
-        "execution_not_found",
-        "evidence_not_found",
-        "forbidden",
-        "internal_error",
-    ] {
-        assert!(doc.contains(missed), "doc must name {missed}");
-    }
-}

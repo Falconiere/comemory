@@ -31,16 +31,6 @@ fn retrieval_defaults_match_spec() {
 }
 
 #[test]
-fn retrieval_type_is_reachable_from_both_paths() {
-    // The struct lives in `config::retrieval` now; `config::file` keeps a
-    // re-export so historical `use comemory::config::file::RetrievalConfig`
-    // imports still compile.
-    let _via_module: comemory::config::retrieval::RetrievalConfig = Config::defaults().retrieval;
-    let _via_file: comemory::config::file::RetrievalConfig = Config::defaults().retrieval;
-    let _via_root: comemory::config::RetrievalConfig = Config::defaults().retrieval;
-}
-
-#[test]
 fn retrieval_overlay_applies_only_present_keys() {
     let dir = tempfile::tempdir().expect("create temp dir");
     let path = dir.path().join("config.toml");

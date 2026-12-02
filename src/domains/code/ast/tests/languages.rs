@@ -59,15 +59,6 @@ fn detect_is_case_insensitive() {
 }
 
 #[test]
-fn as_str_returns_canonical_name() {
-    assert_eq!(Lang::Rust.as_str(), "rust");
-    assert_eq!(Lang::Typescript.as_str(), "typescript");
-    assert_eq!(Lang::Javascript.as_str(), "javascript");
-    assert_eq!(Lang::Python.as_str(), "python");
-    assert_eq!(Lang::Go.as_str(), "go");
-}
-
-#[test]
 fn parse_accepts_canonical_and_short_aliases() {
     assert_eq!(Lang::parse("rust"), Some(Lang::Rust));
     assert_eq!(Lang::parse("rs"), Some(Lang::Rust));

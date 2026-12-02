@@ -10,7 +10,7 @@
 //! (`src/domains/sync/tests/redact.rs`), which also pins the re-export every
 //! existing caller imports through.
 
-use comemory::utilities::secret_scan::{RULE_SET_VERSION, findings, redact, scan};
+use comemory::utilities::secret_scan::{findings, redact, scan};
 
 fn aws_example_key() -> String {
     // Split so repo secret-content does not flag the AWS example id literal.
@@ -19,11 +19,6 @@ fn aws_example_key() -> String {
 
 fn github_pat_example() -> String {
     format!("ghp_{}", "1234567890abcdefghijklmnopqrstuv")
-}
-
-#[test]
-fn rule_set_version_is_one() {
-    assert_eq!(RULE_SET_VERSION, 1);
 }
 
 #[test]

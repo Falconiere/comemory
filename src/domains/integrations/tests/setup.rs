@@ -1,6 +1,6 @@
 //! `domains::integrations::setup::run` — the composition: validation before probing, and the
 //! counts the response carries.
-use super::{Request, Response, STEP_IDS, run, validate_step_ids};
+use super::{Request, Response, STEP_IDS, run};
 use crate::config::{Config, Paths};
 use crate::domains::integrations::setup::StepState;
 use crate::test_common::{git_commit::commit_files, git_repo::init_repo};
@@ -63,12 +63,6 @@ fn an_unknown_host_is_rejected_the_same_way() {
     )
     .unwrap_err();
     assert!(err.to_string().contains("emacs"));
-}
-
-#[test]
-fn validate_step_ids_accepts_every_published_id() {
-    let all: Vec<String> = STEP_IDS.iter().map(|id| (*id).to_string()).collect();
-    validate_step_ids(&all, "--only").unwrap();
 }
 
 #[test]

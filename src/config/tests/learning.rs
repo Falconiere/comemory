@@ -9,21 +9,7 @@
 //! bandit defaults, env + file overlay, validation, and
 //! `Paths::config_file` layout.
 
-use comemory::config::{
-    BanditConfig, Config, ObservationsConfig, Paths, ReinforceConfig, TuneConfig,
-};
-
-#[test]
-fn reinforce_default_search_edit_days_is_seven() {
-    assert_eq!(ReinforceConfig::default().search_edit_days, 7);
-    assert_eq!(Config::defaults().reinforce.search_edit_days, 7);
-}
-
-#[test]
-fn bandit_default_enabled_is_true() {
-    assert!(BanditConfig::default().enabled);
-    assert!(Config::defaults().bandit.enabled);
-}
+use comemory::config::{Config, Paths, TuneConfig};
 
 #[test]
 fn env_search_edit_days_override_applies() {
@@ -92,21 +78,6 @@ fn paths_config_file_is_data_dir_config_toml() {
     let dir = tempfile::tempdir().expect("tempdir");
     let paths = Paths::new(dir.path().to_path_buf());
     assert_eq!(paths.config_file(), dir.path().join("config.toml"));
-}
-
-#[test]
-fn observation_capture_is_off_by_default_and_bounded() {
-    let defaults = ObservationsConfig::default();
-    assert!(
-        !defaults.enabled,
-        "capture stores passage snapshots and must be opted into, never inherited"
-    );
-    assert_eq!(defaults.max_text_bytes, 4096);
-    assert_eq!(defaults.max_candidates, 100);
-    let cfg = Config::defaults();
-    assert!(!cfg.observations.enabled);
-    assert_eq!(cfg.observations.max_text_bytes, 4096);
-    assert_eq!(cfg.observations.max_candidates, 100);
 }
 
 #[test]

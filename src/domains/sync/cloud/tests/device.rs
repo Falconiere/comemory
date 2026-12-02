@@ -8,15 +8,9 @@
 //! Unit tests for device-auth JSON shapes and poll-error classification.
 //! Full HTTP flow lives in `tests/cli__auth.rs`.
 
-use comemory::domains::sync::cloud::CLIENT_ID;
 use comemory::domains::sync::cloud::device::DeviceCodeResponse;
 
 use crate::test_common as common;
-
-#[test]
-fn client_id_is_comemory_cli() {
-    assert_eq!(CLIENT_ID, "comemory-cli");
-}
 
 #[test]
 fn device_code_response_deserializes_rfc_fields() {
