@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-02
+
+### Changed
+
+- share five helpers, measure cargo-dupes on prod code ([#417](https://github.com/Falconiere/comemory/pull/417))
+
 ## [0.61.0] - 2026-11-18
 
 ### Changed
