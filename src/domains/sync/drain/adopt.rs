@@ -12,13 +12,9 @@ use crate::domains::sync::drain::session::Mode;
 use crate::domains::sync::replica::activity_payload::ACTIVITY_ENTITY_KIND;
 use crate::domains::sync::replica::event_capture;
 use crate::prelude::*;
-use crate::store::replica_journal::{NewOperation, PayloadRef, ReplicaOrigin};
 use crate::store::replica_outbox::{self, Scope};
-use crate::store::{Connection, replica_read, schema_meta};
+use crate::store::{Connection, schema_meta};
 use crate::utilities::context::Ctx;
-
-/// Feed positions read per page while adopting.
-const PAGE: usize = 500;
 
 /// The kinds adopted before every push.
 const EVENT_KINDS: [&str; 2] = [FEEDBACK_ENTITY_KIND, ACTIVITY_ENTITY_KIND];
@@ -142,39 +138,9 @@ pub fn all(conn: &Connection, kind: &str, at: &str) -> Result<usize> {
 /// `None` when the feed has none above it, else how many were queued and the
 /// last position read.
 fn page(conn: &Connection, since: i64, kind: &str, at: &str) -> Result<Option<(usize, i64)>> {
-    let rows = replica_read::page(conn, since, PAGE, Some(kind))?;
-    let Some(through) = rows.last().map(|row| row.sequence) else {
-        return Ok(None);
-    };
-    let mut queued = 0;
-    for row in rows {
-        if row.origin != ReplicaOrigin::Local
-            || !replica_outbox::read(conn, Scope::Operation(&row.operation_id), 1)?.is_empty()
-        {
-            continue;
-        }
-        let payload = row
-            .payload_digest
-            .as_deref()
-            .map(|digest| PayloadRef { digest, bytes: "" });
-        replica_outbox::enqueue(
-            conn,
-            &NewOperation {
-                operation_id: &row.operation_id,
-                entity_kind: &row.entity_kind,
-                entity_key: &row.entity_key,
-                op: row.op,
-                payload,
-                schema_version: row.schema_version,
-                repository: row.repository.as_deref(),
-                origin: ReplicaOrigin::Local,
-                at,
-            },
-            None,
-        )?;
-        queued += 1;
-    }
-    Ok(Some((queued, through)))
+    super::local_feed::enqueue_absent(conn, since, kind, at, |row| {
+        Ok(!replica_outbox::read(conn, Scope::Operation(&row.operation_id), 1)?.is_empty())
+    })
 }
 
 #[cfg(test)]

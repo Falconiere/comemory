@@ -18,7 +18,7 @@ use comemory::utilities::context::Ctx;
 use rusqlite::Connection;
 use tempfile::{TempDir, tempdir};
 
-use support::{count, open_db, run_save};
+use support::{count, open_db, open_db_with_vec, run_save};
 
 /// Call `maintenance::rebuild::run` over `home`'s data dir with a `Ctx::lazy`.
 fn run_rebuild_api(home: &TempDir) -> comemory::prelude::Result<()> {
@@ -123,5 +123,49 @@ fn a_rebuild_with_an_unjournalled_memory_resets_the_bootstrap_scan() {
         ),
         1,
         "the memory itself survived the replay"
+    );
+}
+
+#[test]
+fn a_rebuild_keeps_access_history_and_vectors_of_surviving_memories() {
+    let home = tempdir().expect("tempdir");
+    run_save(&home, &["--kind", "note", "memory with a usage history"]);
+    let id: String = {
+        let conn = open_db_with_vec(&home);
+        let id: String = conn
+            .query_row("SELECT id FROM memories", [], |r| r.get(0))
+            .expect("id");
+        conn.execute(
+            "UPDATE memories SET access_count = 3, last_accessed = '2026-01-02T03:04:05.000000000Z'",
+            [],
+        )
+        .expect("set access history");
+        let blob: Vec<u8> = (0..1024).flat_map(|_| 0.5_f32.to_le_bytes()).collect();
+        conn.execute("DELETE FROM memory_vec", [])
+            .expect("clear saved vector");
+        conn.execute(
+            "INSERT INTO memory_vec(memory_id, embedding) VALUES (?1, ?2)",
+            rusqlite::params![id, blob],
+        )
+        .expect("insert explicit vector");
+        id
+    };
+
+    run_rebuild_api(&home).expect("rebuild");
+
+    let conn = open_db_with_vec(&home);
+    let (n, at): (i64, String) = conn
+        .query_row(
+            "SELECT access_count, last_accessed FROM memories WHERE id = ?1",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .expect("row");
+    assert_eq!(n, 3, "prune's cold signal must survive a rebuild");
+    assert_eq!(at, "2026-01-02T03:04:05.000000000Z");
+    assert_eq!(
+        count(&conn, "SELECT count(*) FROM memory_vec"),
+        1,
+        "an explicit vector must survive a rebuild"
     );
 }

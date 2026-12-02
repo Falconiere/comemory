@@ -253,6 +253,47 @@ orm::reads! {
         );
 }
 
+/// One Markdown document whose chunk text mentions a probe string, with the
+/// matching chunk text joined — the input to inbound link resolution.
+pub struct LinkingDocument {
+    /// `documents.id` of the mentioning document.
+    pub document_id: String,
+    /// Owning source id.
+    pub source_id: String,
+    /// Optional repository label.
+    pub repo: Option<String>,
+    /// Source-relative path of the mentioning document.
+    pub relative_path: String,
+    /// The mentioning chunks' text, newline-joined.
+    pub text: String,
+}
+
+/// Markdown documents other than `except_id` having a chunk that contains
+/// `needle` (a link target's file name). One chunk scan per call, so callers
+/// invoke it only for a newly created document.
+pub fn markdown_documents_mentioning(
+    conn: &Connection,
+    needle: &str,
+    except_id: &str,
+) -> Result<Vec<LinkingDocument>> {
+    let sql = "SELECT d.id, f.source_id, d.repo, f.relative_path, group_concat(c.text, char(10)) \
+         FROM document_chunks c JOIN documents d ON d.id = c.document_id \
+         JOIN source_files f ON f.id = d.source_file_id \
+         WHERE instr(c.text, ?1) > 0 AND d.id != ?2 \
+           AND (f.relative_path LIKE '%.md' OR f.relative_path LIKE '%.markdown') \
+         GROUP BY d.id";
+    let values = vec![needle.to_owned().into(), except_id.to_owned().into()];
+    super::orm::query_all(conn, (sql.to_owned(), values), |r| {
+        Ok(LinkingDocument {
+            document_id: r.get(0)?,
+            source_id: r.get(1)?,
+            repo: r.get(2)?,
+            relative_path: r.get(3)?,
+            text: r.get(4)?,
+        })
+    })
+}
+
 fn select_source_document_column(column: &Column<Text>) -> toolu_orm::query::select::SelectBuilder {
     Documents::select()
         .column_expr(&column.qualified(), column.name)

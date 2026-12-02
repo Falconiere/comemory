@@ -28,7 +28,7 @@ use crate::serve::AppState;
 use crate::serve::envelope::Envelope;
 use crate::serve::jobs;
 use crate::serve::routes::maint::prune::split_confirm;
-use crate::serve::routes::mutate_response::with_lazy_ctx;
+use crate::serve::routes::mutate_response::{job_value, with_lazy_ctx};
 use crate::serve::routes::{RouteEntry, accepted, guard_job, require_confirm, respond};
 use crate::utilities::blocking::run_blocking;
 use crate::utilities::context::Ctx;
@@ -119,15 +119,15 @@ pub(crate) async fn eval(
         return Envelope::err("eval", &e, 0);
     }
     let job_state = state.clone();
+    // Recording inserts an `eval_runs` row, so it takes the write permit;
+    // a read-only server scores without recording and needs neither.
+    let record = !state.read_only();
     let job = jobs::spawn_job(
         state.jobs(),
         state.write_permit().clone(),
         "eval",
-        false,
-        move || {
-            let resp = with_lazy_ctx(&job_state, |ctx| learning::eval::run(ctx, req))?;
-            serde_json::to_value(resp).map_err(Error::Json)
-        },
+        record,
+        move || job_value(&job_state, |ctx| learning::eval::run_with(ctx, req, record)),
     );
     accepted("eval", job, started)
 }

@@ -174,9 +174,9 @@ fn invalid_tombstone(seq: i64) -> serde_json::Value {
 }
 
 #[test]
-fn legacy_stall_stops_before_an_entry_the_import_calls_invalid() {
+fn legacy_hold_passes_an_entry_the_import_calls_invalid_and_keeps_the_rest_flowing() {
     let before = "a peer memory the legacy pull applies before the invalid entry";
-    let after = "a peer memory past the invalid entry, never passed by the cursor";
+    let after = "a peer memory past the invalid entry, applied after it is held";
     let platform = SyncPlatformState {
         head_seq: 9,
         changes: serde_json::json!([
@@ -190,29 +190,23 @@ fn legacy_stall_stops_before_an_entry_the_import_calls_invalid() {
 
     let (_home, paths, conn, stats) = legacy_pull(&server);
 
-    assert_eq!(
-        stats.stalled.as_ref().map(|(seq, _)| *seq),
-        Some(8),
-        "{stats:?}"
-    );
-    assert_eq!(
-        stats.last_pulled_seq, 7,
-        "the cursor names the entry before"
-    );
+    assert_eq!((stats.pulled, stats.held), (2, 1), "{stats:?}");
+    assert!(stats.stalled.is_none(), "{stats:?}");
+    assert_eq!(stats.last_pulled_seq, 9);
     let row = sync_state::get(&conn, "ws-org").expect("get").expect("row");
-    assert_eq!(
-        row.pulled_seq, 7,
-        "pulled_seq never passes the invalid entry"
-    );
+    assert_eq!(row.pulled_seq, 9, "the cursor passes the invalid entry");
     let key = comemory::store::sync_exchange::ExchangeKey::new(&server.base, "ws-org");
-    let exchange = comemory::store::sync_exchange::load(&conn, &key)
-        .expect("load")
-        .expect("row");
-    assert_eq!(exchange.stall_sequence, Some(8), "status names the entry");
-    assert!(
-        MemoryStore::new(paths).load(&memory_id(before)).is_ok(),
-        "the entry before it applied"
-    );
+    let holds = comemory::store::replica_pull_hold::list(
+        &conn,
+        &key,
+        comemory::store::replica_pull_hold::LEGACY_EPOCH,
+    )
+    .expect("holds");
+    assert_eq!(holds.len(), 1, "{holds:?}");
+    assert_eq!(holds[0].from_sequence, 8);
+    let store = MemoryStore::new(paths);
+    assert!(store.load(&memory_id(before)).is_ok());
+    assert!(store.load(&memory_id(after)).is_ok());
 }
 
 #[test]

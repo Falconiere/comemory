@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::env;
 use crate::config::paths::Paths;
 use crate::domains::sync::auth_barrier;
+use crate::domains::sync::daemon::handshake;
 use crate::prelude::*;
 
 /// Schema version this build writes and is willing to read.
@@ -174,16 +175,28 @@ impl AuthFile {
     pub fn save(&self, paths: &Paths) -> Result<()> {
         let rendered = serde_json::to_string_pretty(self)?;
         let final_path = paths.auth_file();
-        let tmp_path: PathBuf = paths.data_dir().join(".auth.json.tmp");
+        let tmp_path: PathBuf = paths
+            .data_dir()
+            .join(format!(".auth.json.{}.tmp", handshake::nonce()?));
         // First login runs before any store exists, so the data dir may not
         // be there yet; the tmp write below fails with ENOENT without this.
         fs::create_dir_all(paths.data_dir())?;
 
-        if let Err(e) = fs::write(&tmp_path, &rendered) {
+        // Created 0600 from the first byte, so the secret is never briefly readable.
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        if let Err(e) = options
+            .open(&tmp_path)
+            .and_then(|mut f| std::io::Write::write_all(&mut f, rendered.as_bytes()))
+        {
             let _ = fs::remove_file(&tmp_path);
             return Err(e.into());
         }
-        set_private_mode(&tmp_path)?;
         if let Err(e) = fs::rename(&tmp_path, &final_path) {
             let _ = fs::remove_file(&tmp_path);
             return Err(e.into());

@@ -23,7 +23,7 @@ project-skill settings, and migration from toolu.
 | `COMEMORY_INDEXING_AUTO_REINDEX` | `lazy` \| `hook` \| `off` — the search-time code-index refresh. Installed git hooks, and the `sync --action auto` pass they fire, run in every mode. See [Keep the code index fresh](guides/auto-reindex.md). | `lazy` |
 | `COMEMORY_RETRIEVAL_TOP_K` | Results returned by the hybrid router (also the default page size for `search` / `search-code` / `context`). | `12` |
 | `COMEMORY_RETRIEVAL_MAX_PAGE_WINDOW` | Maximum depth pagination can reach into the ranked list; `has_more` is forced false at this ceiling. Validated `> 0`. | `200` |
-| `COMEMORY_RETRIEVAL_MEMORY_THRESHOLD` | Minimum cosine similarity for the memory table. | `0.55` |
+| `COMEMORY_RETRIEVAL_MEMORY_THRESHOLD` | Minimum cosine similarity for the memory table; also floors document ANN hits, which have no threshold of their own. | `0.55` |
 | `COMEMORY_RETRIEVAL_CODE_THRESHOLD` | Minimum cosine similarity for the code table (ANN leg of `search-code`, range `[0.0, 1.0]`). | `0.50` |
 | `COMEMORY_RETRIEVAL_RRF_K` | RRF fusion constant for hybrid scoring. | `60.0` |
 | `COMEMORY_RETRIEVAL_GRAPH_HOPS` | Maximum hop depth of the graph-expansion leg — the `edges` walk seeded from the provisional top hits of memory `search`. Validated `≤ 4`; `0` disables the leg. | `2` |
@@ -41,7 +41,7 @@ project-skill settings, and migration from toolu.
 | `COMEMORY_ACTIVITY_ENABLED` | `false` turns the activity feed's recording off entirely; the routes still serve what is already stored. | `true` |
 | `COMEMORY_ACTIVITY_SUMMARIES` | `false` records each run without its per-command summary, so no query text or memory title is persisted. | `true` |
 | `COMEMORY_ACTIVITY_STREAM_POLL_MS` | How often `GET /api/v1/activity/events` polls for rows above its cursor. Validated `> 0`. | `500` |
-| `COMEMORY_RELEASES_URL` | Test hook: the release base `comemory upgrade` and `install.sh` resolve `latest` and download assets from; the suite points it at a loopback stand-in. Not a user knob. | `https://github.com/Falconiere/comemory/releases` |
+| `COMEMORY_RELEASES_URL` | Test hook: the release base `comemory upgrade` and `install.sh` resolve `latest` and download assets from; the suite points it at a loopback stand-in. Not a user knob. Must be `https://`; plain `http://` is accepted only for `127.0.0.1` / `localhost`, anything else is a config error. | `https://github.com/Falconiere/comemory/releases` |
 | `COMEMORY_TUNE_MIN_GOLDEN` | Test hook lowering `comemory tune` / `comemory bandit` minimum-golden-pairs floor; not a tuning knob. | `10` |
 | `COMEMORY_REINFORCE_SEARCH_EDIT_DAYS` | Lookback (days) for search→edit auto-reinforcement: a memory that appeared on a recent `search`/`context` page earns `auto_search_edit` provenance when a referenced file is touched. Must be `≥ 1`. | `7` |
 | `COMEMORY_GIT_AUTO_SYNC` | `true`/`1` to enable best-effort git commit + push after a save. Also settable as `[git] auto_sync` (with `[git] remote`) in `config.toml` — the console's `PATCH /api/v1/memory-stores/default` writes those keys; the env var still wins. Distinct from cloud `[sync]`. | `false` |

@@ -99,6 +99,8 @@ pub mod search;
 pub mod search_body;
 /// `GET /sync/{changes,manifest}`, `POST /sync/import`.
 pub mod sync;
+/// Shared admission gate for [`sync`] and [`sync_replica`].
+pub mod sync_handle;
 /// `GET|POST /sync/replica/*` — the `replica-v1` journal surface.
 pub mod sync_replica;
 /// `GET /trash`, `POST /trash/{id}/restore`.

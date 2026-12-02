@@ -22,7 +22,7 @@ use crate::prelude::*;
 use crate::store::Connection;
 use crate::store::connection::write_transaction;
 use crate::store::project_receipts::{self, NewReceipt, ReceiptRow};
-use crate::utilities::activity::{Outcome, record_in};
+use crate::utilities::activity;
 use crate::utilities::canonical_json;
 use crate::utilities::context::Ctx;
 use crate::utilities::project_error::ProjectError;
@@ -157,13 +157,7 @@ pub fn record<T>(
         Ok(Ran::Applied(response)) => Ok(response),
         Err(e) => Err(e),
     };
-    let summarized = result.as_ref().map(summary);
-    let outcome = match &summarized {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
-    record_in(ctx, command, started, &outcome, None);
-    result
+    activity::finish(ctx, command, started, None, result, summary)
 }
 
 #[cfg(test)]

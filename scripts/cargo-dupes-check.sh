@@ -81,11 +81,13 @@ stats_json="$(mktemp -t comemory-cargo-dupes.XXXXXX)"
 trap 'rm -f "$stats_json"' EXIT
 
 # stats JSON is the measurement; check enforces the ceilings.
+# cargo-dupes 0.2.1 matches --exclude as a path substring, not a glob, so the
+# old '**/tests/**' excluded nothing and counted test trees as production.
 set +e
 "$DUPES_BIN" stats \
   --path src \
   --exclude-tests \
-  --exclude '**/tests/**' \
+  --exclude tests \
   --threshold "$NEAR_THRESHOLD" \
   --format json \
   >"$stats_json" 2>"${stats_json}.err"

@@ -19,7 +19,7 @@ use time::OffsetDateTime;
 use crate::domains::code::git_utils::{self, map_git_err};
 use crate::prelude::*;
 use crate::store::{Connection, code_row, connection::write_transaction, memory_row, repo_marker};
-use crate::utilities::activity::{self, Outcome, command};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 use crate::utilities::progress::ProgressSink;
 
@@ -127,20 +127,21 @@ pub fn run_with_progress(
     let activity_started = Instant::now();
     let repo = req.repo.clone();
     let result = index(ctx, req, sink, false);
-    let summary = result.as_ref().map(|r| {
-        serde_json::json!({
-            "repo": r.repo,
-            "files": r.files_indexed,
-            "mode": r.mode.as_str(),
-        })
-    });
-    let outcome = match &summary {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
     let repo = (!repo.is_empty()).then_some(repo.as_str());
-    activity::record_in(ctx, command::INDEX_CODE, activity_started, &outcome, repo);
-    result
+    activity::finish(
+        ctx,
+        command::INDEX_CODE,
+        activity_started,
+        repo,
+        result,
+        |done| {
+            serde_json::json!({
+                "repo": done.repo,
+                "files": done.files_indexed,
+                "mode": done.mode.as_str(),
+            })
+        },
+    )
 }
 
 /// The walk itself, wrapped by [`run_with_progress`] so the activity row is

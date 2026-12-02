@@ -82,22 +82,6 @@ pub struct ProposeResponse {
     pub duplicates: u32,
 }
 
-#[derive(Debug, Deserialize)]
-struct ApiEnvelope<T> {
-    ok: bool,
-    data: Option<T>,
-    #[serde(default)]
-    error: Option<ApiErrorBody>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ApiErrorBody {
-    #[serde(default)]
-    code: String,
-    #[serde(default)]
-    message: String,
-}
-
 /// Build a redacted batch from extracted claims.
 pub fn batch_from_extracted(extracted: &[ExtractedCandidate]) -> Result<CandidateBatch> {
     crate::domains::capture::redact::ensure_rules_loaded()?;
@@ -243,20 +227,7 @@ fn parse_envelope<T: for<'de> Deserialize<'de>>(
     if !status.is_success() {
         return Err(Error::Other(format!("{ctx}: HTTP {status}: {text}")));
     }
-    let env: ApiEnvelope<T> = serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("{ctx}: envelope json: {e}; body: {text}")))?;
-    if !env.ok {
-        let err = env.error.unwrap_or_else(|| ApiErrorBody {
-            code: "unknown".into(),
-            message: text.clone(),
-        });
-        return Err(Error::Other(format!(
-            "{ctx}: {} — {}",
-            err.code, err.message
-        )));
-    }
-    env.data
-        .ok_or_else(|| Error::Other(format!("{ctx}: envelope missing data; body: {text}")))
+    crate::utilities::platform_envelope::parse_data(&text, ctx)
 }
 
 #[cfg(test)]

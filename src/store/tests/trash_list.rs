@@ -8,7 +8,7 @@
 //! Mirror test for `src/store/trash_list.rs`.
 
 use comemory::store::connection;
-use comemory::store::trash_list::deleted_memories;
+use comemory::store::trash_list::deleted_memories_page;
 
 fn seed_db() -> (tempfile::TempDir, rusqlite::Connection) {
     let dir = tempfile::tempdir().expect("tempdir");
@@ -34,7 +34,7 @@ fn deleted_memories_excludes_live_rows_and_orders_newest_first() {
     seed_memory(&conn, "aaaa0002", Some("2025-06-01T00:00:00Z"));
     seed_memory(&conn, "aaaa0003", Some("2025-07-01T00:00:00Z"));
 
-    let rows = deleted_memories(&conn).expect("query");
+    let rows = deleted_memories_page(&conn, 0, 0).expect("query").0;
     let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(
         ids,
@@ -49,7 +49,24 @@ fn deleted_memories_ties_break_on_id() {
     seed_memory(&conn, "bbbb0002", Some("2025-06-01T00:00:00Z"));
     seed_memory(&conn, "aaaa0001", Some("2025-06-01T00:00:00Z"));
 
-    let rows = deleted_memories(&conn).expect("query");
+    let rows = deleted_memories_page(&conn, 0, 0).expect("query").0;
     let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, vec!["aaaa0001", "bbbb0002"]);
+}
+
+#[test]
+fn deleted_memories_page_windows_in_sql_and_counts_all() {
+    let (_d, conn) = seed_db();
+    seed_memory(&conn, "aaaa0001", Some("2025-05-01T00:00:00Z"));
+    seed_memory(&conn, "aaaa0002", Some("2025-06-01T00:00:00Z"));
+    seed_memory(&conn, "aaaa0003", Some("2025-07-01T00:00:00Z"));
+    seed_memory(&conn, "aaaa0004", None);
+
+    let (rows, total) = deleted_memories_page(&conn, 1, 1).expect("query");
+    let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, vec!["aaaa0002"], "second-newest deletion");
+    assert_eq!(
+        total, 3,
+        "total counts every soft-deleted row, not the window"
+    );
 }

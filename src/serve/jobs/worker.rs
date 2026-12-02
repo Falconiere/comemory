@@ -81,10 +81,7 @@ pub fn spawn_job_for<F>(
 where
     F: FnOnce(JobId) -> Result<Value> + Send + 'static,
 {
-    let accepted = match repo {
-        Some(repo) => registry.insert_for_unless_active(command, repo)?,
-        None => registry.insert(command)?,
-    };
+    let accepted = registry.insert_checked(command, repo, mutating)?;
     let id = accepted.id.clone();
     let body_id = id.clone();
     spawn_registered(registry, write_permit, accepted, mutating, move || {

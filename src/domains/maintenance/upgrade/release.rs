@@ -14,12 +14,34 @@ use crate::utilities::fetch;
 /// so the suite can point at a loopback fixture server, not a user knob.
 pub const DEFAULT_RELEASES_URL: &str = "https://github.com/Falconiere/comemory/releases";
 
-/// The release base URL, trailing slash trimmed.
+/// The release base URL, trailing slash trimmed. An override is checked by
+/// [`validate_override`].
 pub fn releases_url() -> Result<String> {
-    Ok(env_parse::<String>("COMEMORY_RELEASES_URL")?.map_or_else(
-        || DEFAULT_RELEASES_URL.to_string(),
-        |u| u.trim_end_matches('/').to_string(),
-    ))
+    match env_parse::<String>("COMEMORY_RELEASES_URL")? {
+        Some(url) => validate_override(&url),
+        None => Ok(DEFAULT_RELEASES_URL.to_string()),
+    }
+}
+
+/// Accept `https://…`, or `http://` to exactly `127.0.0.1` / `localhost` (the
+/// test stand-in), trimming a trailing slash. The downloaded installer is
+/// executed, so plain HTTP to any other host is an [`Error::Config`].
+pub fn validate_override(url: &str) -> Result<String> {
+    let url = url.trim_end_matches('/');
+    let loopback = url.strip_prefix("http://").is_some_and(|rest| {
+        // The whole authority must be the loopback host plus an optional numeric
+        // port: `127.0.0.1:1@evil.example` names `evil.example`.
+        let authority = rest.split_once(['/', '?', '#']).map_or(rest, |(a, _)| a);
+        let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+        matches!(host, "127.0.0.1" | "localhost") && port.bytes().all(|b| b.is_ascii_digit())
+    });
+    if url.starts_with("https://") || loopback {
+        Ok(url.to_string())
+    } else {
+        Err(Error::Config(format!(
+            "COMEMORY_RELEASES_URL must be https:// (or http://127.0.0.1 / http://localhost), got `{url}`"
+        )))
+    }
 }
 
 /// The tag `<base>/latest` redirects to (`v0.19.0`).
@@ -47,3 +69,7 @@ pub fn latest_tag(base: &str) -> Result<String> {
 pub fn download(url: &str, dest: &Path) -> Result<()> {
     fetch::download(url, dest)
 }
+
+#[cfg(test)]
+#[path = "tests/release.rs"]
+mod tests;

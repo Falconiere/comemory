@@ -4,11 +4,10 @@
 resolution, RFC 8628 device code / token poll, `POST /v1/device/mint-org-key`,
 and the key probe behind `comemory auth status`.
 `src/domains/sync/cloud.rs` beside this folder re-exports the public surface
-and the `comemory-cli` client id. HTTP shells out through
-[`utilities::fetch`](../../../utilities/fetch.rs) (curl/wget) so device-auth
-needs no in-process TLS. Sync and capture instead use reqwest with the
-`rustls` feature so they can reach https platform origins
-(`api.comemory.io`).
+and the `comemory-cli` client id. HTTP goes through in-process reqwest
+(`client::http_client`) with the `rustls` feature, like sync and capture, so
+https platform origins (`api.comemory.io`) are reachable and no bearer token
+appears in a child process's argv.
 
 **What does NOT belong here:** the `auth.json` schema — that is
 [`auth_file::AuthFile`](../auth_file.rs), the one file both `auth login` and

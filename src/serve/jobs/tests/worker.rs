@@ -362,3 +362,30 @@ async fn spawn_registers_the_job_before_returning() {
     assert_eq!(view.status, JobStatus::Queued.slug());
     drop(held);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_full_queue_refuses_a_new_mutating_job_with_busy() {
+    let registry = Arc::new(Registry::new());
+    let permit = Arc::new(Semaphore::new(1));
+    let held = Arc::clone(&permit)
+        .acquire_owned()
+        .await
+        .expect("hold the permit");
+
+    for _ in 0..comemory::serve::jobs::registry::MAX_QUEUED {
+        spawn_job(&registry, Arc::clone(&permit), "ingest", true, || {
+            Ok(Value::Null)
+        })
+        .expect("spawn under the cap");
+    }
+    let refused = spawn_job(&registry, Arc::clone(&permit), "ingest", true, || {
+        Ok(Value::Null)
+    });
+    assert!(matches!(refused, Err(Error::Busy(_))), "{refused:?}");
+    // A read-class job is not gated by the write queue.
+    spawn_job(&registry, Arc::clone(&permit), "eval", false, || {
+        Ok(Value::Null)
+    })
+    .expect("non-mutating job still accepted");
+    drop(held);
+}

@@ -67,6 +67,7 @@ One line per file, named after its primary item:
 | `search_body.rs` | `body` | The console search response's shape (hits, tier counts, the explain strip), split out of `search.rs` to keep it under the size ceiling |
 | `trash.rs` | `table_entries` | `GET /trash` and `POST /trash/{id}/restore` |
 | `sync.rs` | `table_entries` | `GET /sync/changes`, `GET /sync/manifest`, `POST /sync/import` (author via `X-Comemory-Author`), plus the code-index pair `GET /sync/code/manifest?repo=` and `POST /sync/code/import` (`guard_mutating`) |
+| `sync_handle.rs` | `handle` | The gate, blocking connection, and envelope shared by `sync` and `sync_replica`; `Admission` picks the memory or replica restore check |
 
 When you add a file here, add its row above so the index stays current. No
 `mod.rs` barrel — submodules are declared from `src/serve/routes.rs` (`pub

@@ -35,7 +35,7 @@ pub fn build_router(state: AppState) -> Router {
 }
 
 /// Reject non-loopback hosts; require the token on `/api/*`.
-async fn guard(State(state): State<AppState>, req: Request, next: Next) -> Response {
+async fn guard(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     let is_v1 = req.uri().path().starts_with("/api/v1/");
     let host = req
         .headers()
@@ -50,6 +50,7 @@ async fn guard(State(state): State<AppState>, req: Request, next: Next) -> Respo
         if !security::token_matches(provided.as_deref(), state.token()) {
             return unauthorized_response(is_v1);
         }
+        strip_token_param(&mut req);
     }
     next.run(req).await
 }
@@ -92,6 +93,36 @@ auth_gate_responses! {
         StatusCode::UNAUTHORIZED,
         "missing or invalid token"
     );
+}
+
+/// Drop the `token=` pair from an authenticated request's query, so the
+/// `deny_unknown_fields` query structs downstream never see the credential.
+/// A URI that fails to rebuild is left as is (the request then fails as a
+/// plain 400 rather than being served with a mangled query).
+fn strip_token_param(req: &mut Request) {
+    let Some(query) = req.uri().query() else {
+        return;
+    };
+    let kept: Vec<&str> = query
+        .split('&')
+        .filter(|pair| !pair.starts_with("token="))
+        .collect();
+    if kept.len() == query.split('&').count() {
+        return;
+    }
+    let path = req.uri().path();
+    let pq = if kept.is_empty() {
+        path.to_string()
+    } else {
+        format!("{path}?{}", kept.join("&"))
+    };
+    let mut parts = req.uri().clone().into_parts();
+    if let Ok(pq) = pq.parse() {
+        parts.path_and_query = Some(pq);
+        if let Ok(uri) = axum::http::Uri::from_parts(parts) {
+            *req.uri_mut() = uri;
+        }
+    }
 }
 
 /// Extract the token from (in order) the `X-Comemory-Token` header, an

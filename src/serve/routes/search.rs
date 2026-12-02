@@ -169,8 +169,7 @@ async fn execute(state: AppState, req: ConsoleSearch, origin: Origin) -> Respons
         let find = into_find(req)?;
         let track = track_for(&state)?;
         let cfg = state.cfg();
-        let mut conn = state.conn()?;
-        let mut ctx = Ctx::borrowed(state.paths(), &cfg, &mut conn).with_origin(origin);
+        let mut ctx = Ctx::lazy(state.paths(), &cfg).with_origin(origin);
         let run_started = Instant::now();
         let out = retrieval::find::run(&mut ctx, find, track)?;
         let took_ms = u64::try_from(run_started.elapsed().as_millis()).unwrap_or(u64::MAX);

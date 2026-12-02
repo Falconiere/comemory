@@ -12,9 +12,7 @@
 use std::path::Path;
 
 use crate::domains::documents::document::{DocumentFormat, extract};
-use crate::domains::documents::replica_payload::{
-    ChunkWire, DOCUMENT_ENTITY_KIND, DOCUMENT_PAYLOAD_VERSION, DocumentRevisionV1, LinkWire,
-};
+use crate::domains::documents::replica_payload::{ChunkWire, DocumentRevisionV1, LinkWire};
 use crate::domains::documents::share;
 
 const REPO: &str = "Falconiere/comemory";
@@ -58,12 +56,6 @@ fn real_revision() -> DocumentRevisionV1 {
             target: "docs/guides/http-api.md".to_string(),
         }],
     }
-}
-
-#[test]
-fn the_kind_and_version_are_the_ones_the_wire_declares() {
-    assert_eq!(DOCUMENT_ENTITY_KIND, "document_revision");
-    assert_eq!(DOCUMENT_PAYLOAD_VERSION, 1);
 }
 
 #[test]

@@ -141,31 +141,10 @@ pub async fn channel_loop<R: OffRuntime + Sync>(
         // window doubles per attempt and caps at BACKOFF_MAX; `attempt` is
         // incremented after the delay is computed, so the first retry waits
         // the floor.
-        let delay = backoff_delay(attempt, rand_fraction());
+        let delay = backoff_delay(attempt, crate::domains::sync::drain::backoff::fraction());
         attempt = attempt.saturating_add(1);
         tokio::time::sleep(delay).await;
     }
-}
-
-/// A fraction in `[0, 1)` for the backoff jitter, without an RNG dependency.
-///
-/// `/dev/urandom` is the preferred source and exists on both supported
-/// platforms (macOS, Linux). It is read rather than assumed: on any host
-/// without it the clock's sub-second remainder stands in, which is a weaker
-/// spread but still a spread — unlike a constant, which would line every
-/// client of a restarted platform up on the same reconnect instant.
-pub(crate) fn rand_fraction() -> f64 {
-    let mut bytes = [0_u8; 2];
-    if std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut bytes))
-        .is_ok()
-    {
-        return f64::from(u16::from_le_bytes(bytes)) / f64::from(u16::MAX);
-    }
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.subsec_nanos());
-    f64::from(nanos % 1_000) / 1_000.0
 }
 
 /// One connection's lifetime. `Ok(true)` means `on_frame` asked to finish.

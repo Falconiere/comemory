@@ -236,6 +236,13 @@ impl MemoryStore {
     /// with `frontmatter.id` ascending as a tie-breaker, so output is
     /// deterministic regardless of filesystem iteration order.
     pub fn list(&self) -> Result<Vec<MemoryRecord>> {
+        Ok(self.list_counting_skipped()?.0)
+    }
+
+    /// [`Self::list`], plus how many `.md` files were skipped as unreadable
+    /// or unparsable, so a caller that rebuilds from disk can say so.
+    pub fn list_counting_skipped(&self) -> Result<(Vec<MemoryRecord>, usize)> {
+        let mut skipped = 0;
         let mut out = Vec::new();
         for entry in fs::read_dir(self.paths.memories_dir())? {
             let entry = entry?;
@@ -250,6 +257,7 @@ impl MemoryStore {
                 Ok(s) => s,
                 Err(e) => {
                     tracing::warn!("memory load skipped: {} ({})", entry.path().display(), e);
+                    skipped += 1;
                     continue;
                 }
             };
@@ -265,6 +273,7 @@ impl MemoryStore {
                 }
                 Err(e) => {
                     tracing::warn!("memory parse skipped: {} ({})", entry.path().display(), e);
+                    skipped += 1;
                 }
             }
         }
@@ -274,7 +283,7 @@ impl MemoryStore {
                 .cmp(&a.frontmatter.created)
                 .then_with(|| a.frontmatter.id.cmp(&b.frontmatter.id))
         });
-        Ok(out)
+        Ok((out, skipped))
     }
 
     /// Look up the on-disk path for `id`. Cache-first: hits return without
@@ -337,20 +346,12 @@ pub(super) fn stamp_deleted_now(path: &Path) {
     }
 }
 
-/// Stage `contents` at `tmp_path`, then `fs::rename` it onto `final_path`.
-/// On either failure the staged file is removed, so no orphaned `.tmp` is
-/// left behind. The one write path shared by [`MemoryStore::save`] (new file)
+/// Stage `contents` at `tmp_path`, then durably rename it onto `final_path`
+/// (fsync of file and directory). On failure the staged file is removed, so no
+/// orphaned `.tmp` is left behind. The one write path shared by [`MemoryStore::save`] (new file)
 /// and [`MemoryStore::rewrite`] (in-place replacement).
 fn write_atomic(tmp_path: &Path, final_path: &Path, contents: &str) -> Result<()> {
-    if let Err(e) = fs::write(tmp_path, contents) {
-        let _ = fs::remove_file(tmp_path);
-        return Err(e.into());
-    }
-    if let Err(e) = fs::rename(tmp_path, final_path) {
-        let _ = fs::remove_file(tmp_path);
-        return Err(e.into());
-    }
-    Ok(())
+    crate::utilities::durable_write::write_durable(tmp_path, final_path, contents.as_bytes())
 }
 
 #[cfg(test)]

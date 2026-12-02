@@ -193,6 +193,8 @@ pub mod rebuild_copy_learning;
 /// Rebuild preservation copy: `feedback_events`, `query_expansions`,
 /// `bandit_arms`.
 pub mod rebuild_copy_learning_events;
+/// Rebuild preservation copy: memory access history and `memory_vec` vectors.
+pub mod rebuild_copy_memory;
 /// Rebuild preservation copy: every project-owned table, parents first.
 pub mod rebuild_copy_projects;
 /// The three pulled-projection tables a peer's code generation writes:

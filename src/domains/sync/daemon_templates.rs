@@ -66,9 +66,23 @@ pub fn render_launch_agent_plist(label: &str, exe: &Path, data_dir: &Path) -> St
 
 /// Render the systemd user unit body for `unit_name`'s description.
 pub fn render_systemd_unit(exe: &Path, data_dir: &Path) -> String {
-    // systemd treats `%` as a specifier; double it in paths.
-    let exe_s = exe.display().to_string().replace('%', "%%");
-    let data_s = data_dir.display().to_string().replace('%', "%%");
+    // systemd.unit: `%` starts a specifier everywhere. systemd.service: ExecStart
+    // words are shell-like (quote, escape `\` and `"`) and expand `$VAR` (`$$`
+    // for a literal); Environment= values are not variable-expanded.
+    let spec = |p: &Path| p.display().to_string().replace('%', "%%");
+    let quoted = |p: &Path| {
+        let escaped = spec(p)
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('$', "$$");
+        format!("\"{escaped}\"")
+    };
+    let data_s = spec(data_dir);
+    let (exe_q, data_q) = (quoted(exe), quoted(data_dir));
+    let env_data = format!(
+        "\"COMEMORY_DATA_DIR={}\"",
+        data_s.replace('\\', "\\\\").replace('"', "\\\"")
+    );
     format!(
         r"[Unit]
 Description=comemory sync daemon ({data_s})
@@ -76,9 +90,9 @@ Documentation=https://comemory.io/docs
 
 [Service]
 Type=simple
-ExecStart={exe_s} --data-dir {data_s} sync daemon run
+ExecStart={exe_q} --data-dir {data_q} sync daemon run
 WorkingDirectory={data_s}
-Environment=COMEMORY_DATA_DIR={data_s}
+Environment={env_data}
 Environment=COMEMORY_DAEMON_SUPERVISOR=systemd
 Restart=on-failure
 RestartSec=5

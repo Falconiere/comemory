@@ -1,9 +1,7 @@
 //! Blocking HTTP client for the comemory platform API.
 //!
 //! Wire assumptions (Better Auth device flow + v1 OpenAPI / sync surface):
-//! - `POST {api}/auth/device/code` with `{client_id:"comemory-cli"}` → device/user codes.
-//! - `POST {api}/auth/device/token` with OAuth device-code grant → session access token.
-//! - `POST {api}/v1/device/mint-org-key` + Bearer session → an org-scoped `cmk_` secret.
+//! - The device login (`cloud::device`) mints an org-scoped `cmk_` secret.
 //! - Authenticated calls send `Authorization: Bearer {cmk_…}`. Managed data
 //!   routes also carry the negotiated sync protocol and policy revision; the
 //!   key still supplies the workspace, so no call names one.
@@ -25,67 +23,16 @@ use crate::domains::sync::exchange::{
 use crate::prelude::*;
 use crate::utilities::http_error::map_reqwest;
 
-const CLIENT_ID: &str = "comemory-cli";
-
 /// Default per-request budget for every platform call.
 ///
 /// Public so `push::run_push` can name it as the value its timed variant
 /// defaults to, rather than repeating the number.
 pub const HTTP_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// Device authorization response from `POST /auth/device/code`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct DeviceCodeResponse {
-    /// Opaque device code for polling.
-    pub device_code: String,
-    /// Human-entered user code.
-    pub user_code: String,
-    /// Browser URL for verification.
-    pub verification_uri: String,
-    /// Seconds until the device code expires.
-    #[serde(default)]
-    pub expires_in: u64,
-    /// Suggested poll interval in seconds.
-    #[serde(default = "default_interval")]
-    pub interval: u64,
-}
-
-fn default_interval() -> u64 {
-    5
-}
-
-/// Token poll response — pending errors use HTTP 400 with `authorization_pending`.
-#[derive(Debug, Clone, Deserialize)]
-pub struct TokenResponse {
-    /// Bearer access token (session) before minting a device key.
-    #[serde(default)]
-    pub access_token: Option<String>,
-    /// Error slug when authorization is still pending or failed.
-    #[serde(default)]
-    pub error: Option<String>,
-}
-
 /// `POST /v1/ws/ticket`'s `data`.
 #[derive(Debug, Deserialize)]
 struct WsTicket {
     ticket: String,
-}
-
-/// Platform `{ok,data,meta}` / `{ok,error,meta}` envelope.
-#[derive(Debug, Deserialize)]
-struct ApiEnvelope<T> {
-    ok: bool,
-    data: Option<T>,
-    #[serde(default)]
-    error: Option<ApiErrorBody>,
-}
-
-#[derive(Debug, Deserialize)]
-struct ApiErrorBody {
-    #[serde(default)]
-    code: String,
-    #[serde(default)]
-    message: String,
 }
 
 /// Build a blocking client with the default timeout.
@@ -104,36 +51,6 @@ pub(crate) fn http_client_with(timeout: Duration) -> Result<Client> {
 /// Normalize a platform base URL (trim trailing `/`).
 pub(crate) fn normalize_api_url(api_url: &str) -> String {
     api_url.trim_end_matches('/').to_string()
-}
-
-/// Start the OAuth device authorization flow.
-pub fn device_code(api_url: &str) -> Result<DeviceCodeResponse> {
-    let base = normalize_api_url(api_url);
-    let url = format!("{base}/auth/device/code");
-    let client = http_client()?;
-    let resp = client
-        .post(&url)
-        .json(&serde_json::json!({ "client_id": CLIENT_ID }))
-        .send()
-        .map_err(map_reqwest)?;
-    parse_json(resp, "device code")
-}
-
-/// Poll for an access token after the user approves the device code.
-pub fn poll_token(api_url: &str, device_code: &str) -> Result<TokenResponse> {
-    let base = normalize_api_url(api_url);
-    let url = format!("{base}/auth/device/token");
-    let client = http_client()?;
-    let resp = client
-        .post(&url)
-        .json(&serde_json::json!({
-            "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
-            "device_code": device_code,
-            "client_id": CLIENT_ID,
-        }))
-        .send()
-        .map_err(map_reqwest)?;
-    parse_json(resp, "device token")
 }
 
 /// Pull sync log entries above `since` from the platform.
@@ -305,41 +222,20 @@ pub(crate) fn managed_headers(org_key: &str, revision: i64) -> Result<HeaderMap>
     Ok(headers)
 }
 
-fn parse_json<T: for<'de> Deserialize<'de>>(
-    resp: reqwest::blocking::Response,
-    ctx: &str,
-) -> Result<T> {
+fn success_text(resp: reqwest::blocking::Response, ctx: &str) -> Result<String> {
     let status = resp.status();
     let text = resp.text().map_err(map_reqwest)?;
     if !status.is_success() {
         return Err(Error::Other(format!("{ctx}: HTTP {status}: {text}")));
     }
-    serde_json::from_str(&text).map_err(|e| Error::Other(format!("{ctx}: json: {e}; body: {text}")))
+    Ok(text)
 }
 
 pub(crate) fn parse_envelope<T: for<'de> Deserialize<'de>>(
     resp: reqwest::blocking::Response,
     ctx: &str,
 ) -> Result<T> {
-    let status = resp.status();
-    let text = resp.text().map_err(map_reqwest)?;
-    if !status.is_success() {
-        return Err(Error::Other(format!("{ctx}: HTTP {status}: {text}")));
-    }
-    let env: ApiEnvelope<T> = serde_json::from_str(&text)
-        .map_err(|e| Error::Other(format!("{ctx}: envelope json: {e}; body: {text}")))?;
-    if !env.ok {
-        let err = env.error.unwrap_or_else(|| ApiErrorBody {
-            code: "unknown".into(),
-            message: text.clone(),
-        });
-        return Err(Error::Other(format!(
-            "{ctx}: {} — {}",
-            err.code, err.message
-        )));
-    }
-    env.data
-        .ok_or_else(|| Error::Other(format!("{ctx}: envelope missing data; body: {text}")))
+    crate::utilities::platform_envelope::parse_data(&success_text(resp, ctx)?, ctx)
 }
 
 fn parse_managed_envelope<T: for<'de> Deserialize<'de>>(

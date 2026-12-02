@@ -38,7 +38,7 @@ static MD_LINK_RE: std::sync::LazyLock<Option<Regex>> =
 /// over the whole normalized text, fenced code blocks included: an
 /// unresolvable target inside a code sample is simply left unresolved by
 /// the deriver, never a wrongly-guessed edge.
-fn extract_markdown_links(text: &str) -> Vec<String> {
+pub(super) fn extract_markdown_links(text: &str) -> Vec<String> {
     let Some(re) = MD_LINK_RE.as_ref() else {
         return Vec::new();
     };

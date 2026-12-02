@@ -19,6 +19,7 @@ under, push, pull, holds, replay, verification and workspace keying. Design:
 | `code_capture.rs` | `capture` | Capture each approved repository's current code index as a generation to upload; activate one on acceptance |
 | `holds.rs` | `reconsider` | Rewind the cursor for held pull positions whose cause is gone |
 | `keying.rs` | `stamp_outgoing` | Whose data a pending operation is: stamps, the last-used-key rule, foreign bindings |
+| `local_feed.rs` | `enqueue_absent` | One page of local feed rows copied into the outbox; `adopt` and `adopt_seeds` supply the absence check |
 | `legacy_pass.rs` | `run` | One pass on the old protocol, under the same loop, budget and network state |
 | `negotiate.rs` | `decide` | The protocol table: what a stored selection and a manifest answer select |
 | `network.rs` | `fail` | The network state a key carries between passes (backoff, suspension, protocol error) |

@@ -147,6 +147,21 @@ pub fn pending_local(conn: &Connection, since: i64) -> Result<i64> {
     )
 }
 
+/// Whether `memory_id` has a local-origin entry above `since` — an edit this
+/// machine still owes the platform.
+pub fn has_local_above(conn: &Connection, memory_id: &str, since: i64) -> Result<bool> {
+    let owed: i64 = orm::query_one(
+        conn,
+        SyncLog::select()
+            .filter(col::seq.gt(since))
+            .filter(col::origin.eq("local"))
+            .filter(col::memory_id.eq(memory_id))
+            .to_count_sql(),
+        |r| r.get(0),
+    )?;
+    Ok(owed > 0)
+}
+
 /// Generate the two public feed readers over [`read_entries`], one per
 /// outbox restriction. A table of `name => local_only` rows keeps the two
 /// same-shape wrappers from pairing in `scripts/dup-check.sh`.

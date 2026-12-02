@@ -26,7 +26,7 @@ use crate::prelude::*;
 use crate::store::memory_intent::{self, Intent, IntentKind};
 use crate::store::memory_row;
 use crate::store::replica_journal::{ReplicaOp, ReplicaOrigin};
-use crate::utilities::activity::{self, Outcome, command};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 
 /// `PATCH /api/v1/memories/{id}` request. Every field is optional: an absent
@@ -97,19 +97,13 @@ const DERIVED_INERT_FIELDS: &[&str] = &["quality"];
 pub fn run(ctx: &mut Ctx<'_>, id: &str, req: Request) -> Result<Response> {
     let started = Instant::now();
     let result = patch(ctx, id, req);
-    let summary = result.as_ref().map(|r| {
+    activity::finish(ctx, command::UPDATE, started, None, result, |done| {
         serde_json::json!({
-            "id": r.id,
-            "fields": r.changed,
-            "superseded": r.superseded,
+            "id": done.id,
+            "fields": done.changed,
+            "superseded": done.superseded,
         })
-    });
-    let outcome = match &summary {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
-    activity::record_in(ctx, command::UPDATE, started, &outcome, None);
-    result
+    })
 }
 
 /// The patch itself, wrapped by [`run`] so the activity row is written once,

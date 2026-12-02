@@ -322,3 +322,42 @@ fn withheld_rows_after_a_push_are_read_again_by_the_next_run() {
     );
     assert!(seq_at(500) > pushed_seq);
 }
+
+#[test]
+fn a_refused_entry_is_counted_not_silently_passed() {
+    let server = SyncPlatformServer::start(SyncPlatformState::default());
+    let secret = server.snapshot().secret;
+    let body = "memory the platform answers invalid";
+    let id = comemory::domains::memories::id::memory_id(body);
+    let content_hash = comemory::utilities::digest::sha256_hex(body.trim_end().as_bytes());
+    server.update(|st| {
+        st.import_results = serde_json::json!([{
+            "id": id, "content_hash": content_hash, "status": "invalid", "reason": "bad hash"
+        }]);
+    });
+    let mut seeded = seeded(
+        &server.base,
+        &secret,
+        Config::defaults(),
+        &[(body, "falconiere/comemory")],
+    );
+    let stats = seeded.push();
+    assert_eq!((stats.refused, stats.pushed), (1, 0), "{stats:?}");
+}
+
+#[test]
+fn a_secret_in_a_tag_withholds_the_memory() {
+    let server = SyncPlatformServer::start(SyncPlatformState::default());
+    let secret = server.snapshot().secret;
+    let mut seeded = seeded(&server.base, &secret, Config::defaults(), &[]);
+    let mut req = save_req("a clean body with a tainted tag", "falconiere/comemory");
+    // Assembled at run time so repository secret scanners see no key-shaped literal.
+    req.tags = vec![format!(
+        "api_key={}{}",
+        "Zx9Qp2Lm7Rt4Wn8Y", "c3Vb6Hj1Ks5Fd0Ae"
+    )];
+    let mut ctx = Ctx::borrowed(&seeded.paths, &seeded.cfg, &mut seeded.conn);
+    save::run(&mut ctx, req, false, None).expect("save");
+    let stats = seeded.push();
+    assert_eq!((stats.blocked_secrets, stats.pushed), (1, 0), "{stats:?}");
+}

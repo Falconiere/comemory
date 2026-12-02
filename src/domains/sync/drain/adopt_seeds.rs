@@ -9,12 +9,8 @@
 
 use crate::domains::memories::replica_payload::MEMORY_ENTITY_KIND;
 use crate::prelude::*;
-use crate::store::replica_journal::{NewOperation, PayloadRef, ReplicaOrigin};
 use crate::store::sync_exchange::ExchangeKey;
-use crate::store::{Connection, replica_binding, replica_outbox, replica_read, schema_meta};
-
-/// Feed positions read per page while adopting.
-const PAGE: usize = 500;
+use crate::store::{Connection, replica_binding, replica_outbox, schema_meta};
 
 /// `schema_meta` key prefix; `<prefix>:<api_url>:<workspace_id>` holds the
 /// last feed position adoption read for that key.
@@ -55,40 +51,12 @@ fn page(
     key: &ExchangeKey,
     at: &str,
 ) -> Result<Option<(usize, i64)>> {
-    let rows = replica_read::page(conn, since, PAGE, Some(MEMORY_ENTITY_KIND))?;
-    let Some(through) = rows.last().map(|row| row.sequence) else {
-        return Ok(None);
-    };
-    let mut queued = 0;
-    for row in rows {
-        if row.origin != ReplicaOrigin::Local
-            || replica_outbox::has_any_for(conn, &row.entity_kind, &row.entity_key)?
-            || replica_binding::get(conn, key, &row.entity_kind, &row.entity_key)?.is_some()
-        {
-            continue;
-        }
-        let payload = row
-            .payload_digest
-            .as_deref()
-            .map(|digest| PayloadRef { digest, bytes: "" });
-        replica_outbox::enqueue(
-            conn,
-            &NewOperation {
-                operation_id: &row.operation_id,
-                entity_kind: &row.entity_kind,
-                entity_key: &row.entity_key,
-                op: row.op,
-                payload,
-                schema_version: row.schema_version,
-                repository: row.repository.as_deref(),
-                origin: ReplicaOrigin::Local,
-                at,
-            },
-            None,
-        )?;
-        queued += 1;
-    }
-    Ok(Some((queued, through)))
+    super::local_feed::enqueue_absent(conn, since, MEMORY_ENTITY_KIND, at, |row| {
+        Ok(
+            replica_outbox::has_any_for(conn, &row.entity_kind, &row.entity_key)?
+                || replica_binding::get(conn, key, &row.entity_kind, &row.entity_key)?.is_some(),
+        )
+    })
 }
 
 #[cfg(test)]

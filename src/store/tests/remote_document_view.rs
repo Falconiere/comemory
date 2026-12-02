@@ -79,7 +79,7 @@ fn an_approved_pulled_revision_answers_search() {
     let shared_id = hold(&conn, "docs/guides/cloud-sync.md");
     approve(&conn);
 
-    let hits = document_fts::search(&conn, GUIDE_TERM, 20).expect("search");
+    let hits = document_fts::search(&conn, GUIDE_TERM, 20, None).expect("search");
 
     assert!(
         !hits.is_empty(),
@@ -103,20 +103,20 @@ fn an_unapproved_repository_answers_nothing_and_resumes_on_reapproval() {
 
     // No policy has loaded: the text is held but not shareable back.
     assert!(
-        document_fts::search(&conn, GUIDE_TERM, 20)
+        document_fts::search(&conn, GUIDE_TERM, 20, None)
             .expect("search")
             .is_empty(),
         "an unapproved repository contributes nothing"
     );
 
     approve(&conn);
-    let after = document_fts::search(&conn, GUIDE_TERM, 20).expect("search");
+    let after = document_fts::search(&conn, GUIDE_TERM, 20, None).expect("search");
     assert!(!after.is_empty(), "approval alone makes it answer");
 
     // Revoked: the map is replaced with one that does not list it.
     repository_approval::replace_all(&conn, &[], AT).expect("revoke");
     assert!(
-        document_fts::search(&conn, GUIDE_TERM, 20)
+        document_fts::search(&conn, GUIDE_TERM, 20, None)
             .expect("search")
             .is_empty(),
         "revocation stops it answering, with no re-indexing either way"
@@ -124,7 +124,7 @@ fn an_unapproved_repository_answers_nothing_and_resumes_on_reapproval() {
 
     approve(&conn);
     assert_eq!(
-        document_fts::search(&conn, GUIDE_TERM, 20).expect("search"),
+        document_fts::search(&conn, GUIDE_TERM, 20, None).expect("search"),
         after,
         "and reapproval resumes from the same rows"
     );
@@ -136,7 +136,7 @@ fn a_document_the_local_index_holds_is_dropped_from_the_shared_half() {
     let shared_id = hold(&conn, "docs/guides/cloud-sync.md");
     approve(&conn);
     assert!(
-        !document_fts::search(&conn, GUIDE_TERM, 20)
+        !document_fts::search(&conn, GUIDE_TERM, 20, None)
             .expect("search")
             .is_empty(),
         "it answered before the mapping existed"
@@ -200,7 +200,7 @@ fn a_document_the_local_index_holds_is_dropped_from_the_shared_half() {
     )
     .expect("record the mapping");
 
-    let hits = document_fts::search(&conn, GUIDE_TERM, 20).expect("search");
+    let hits = document_fts::search(&conn, GUIDE_TERM, 20, None).expect("search");
 
     assert!(
         hits.iter().all(|h| h.source
@@ -220,14 +220,14 @@ fn k_bounds_the_union_rather_than_each_half() {
     hold(&conn, "docs/guides/cloud-sync.md");
     hold(&conn, "docs/guides/replication-e2e.md");
     approve(&conn);
-    let all = document_fts::search(&conn, "sync", 100).expect("search");
+    let all = document_fts::search(&conn, "sync", 100, None).expect("search");
     assert!(
         all.len() > 3,
         "the corpus must exceed the limit for this to mean anything: {}",
         all.len()
     );
 
-    let limited = document_fts::search(&conn, "sync", 3).expect("search");
+    let limited = document_fts::search(&conn, "sync", 3, None).expect("search");
 
     assert_eq!(limited.len(), 3, "exactly `k` across the whole corpus");
     assert_eq!(
@@ -244,7 +244,7 @@ fn a_forgotten_revision_answers_nothing() {
     let shared_id = hold(&conn, "docs/guides/cloud-sync.md");
     approve(&conn);
     assert!(
-        !document_fts::search(&conn, GUIDE_TERM, 20)
+        !document_fts::search(&conn, GUIDE_TERM, 20, None)
             .expect("search")
             .is_empty()
     );
@@ -252,7 +252,7 @@ fn a_forgotten_revision_answers_nothing() {
     remote_document::purge(&conn, REPO, &shared_id).expect("tombstone");
 
     assert!(
-        document_fts::search(&conn, GUIDE_TERM, 20)
+        document_fts::search(&conn, GUIDE_TERM, 20, None)
             .expect("search")
             .is_empty(),
         "a tombstoned revision leaves no searchable row behind"

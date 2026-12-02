@@ -288,7 +288,8 @@ fn fts_match_finds_a_guide_phrase_and_ranks_it_first() {
     index(&mut conn, &path_b, "changelog.txt", DocumentFormat::Txt);
     index(&mut conn, &path_c, "page.html", DocumentFormat::Html);
 
-    let hits = document_fts::search(&conn, "lazy reindex debounce window", 5).expect("search");
+    let hits =
+        document_fts::search(&conn, "lazy reindex debounce window", 5, None).expect("search");
     assert!(
         !hits.is_empty(),
         "must find the guide's troubleshooting passage"

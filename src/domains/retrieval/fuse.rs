@@ -6,12 +6,12 @@
 //!
 //! [`rrf_multi_weighted`] is the accumulation core; [`rrf_multi`] delegates
 //! to it at weight `1.0` per leg (bit-identical to the old unweighted term),
-//! and [`rrf`] / [`rrf_k`] delegate to [`rrf_multi`] — one core, one
+//! and [`rrf_k`] delegates to [`rrf_multi`] — one core, one
 //! tie-break rule, shared by every caller.
 
 use std::collections::HashMap;
 
-/// One row in a ranked memory list passed to [`rrf`] / [`rrf_k`] /
+/// One row in a ranked memory list passed to [`rrf_k`] /
 /// [`rrf_multi`]. `score` is kept for compatibility with caller-side
 /// rendering; RRF itself uses ranks only.
 #[derive(Debug, Clone)]
@@ -22,12 +22,8 @@ pub struct RankedHit {
     pub score: f32,
 }
 
-/// Default RRF constant. Matches the Cormack/Clarke/Buettcher original;
-/// larger values flatten the curve so deeper-rank hits matter more.
-const DEFAULT_RRF_K: f32 = 60.0;
-
-/// Thin RRF entry points over [`accumulate`]. A table keeps the four
-/// same-shape wrappers from pairing while each name still encodes its
+/// Thin RRF entry points over [`accumulate`]. A table keeps the same-shape
+/// wrappers from pairing while each name still encodes its
 /// argument shape (two lists / multi / weighted).
 macro_rules! rrf_entrypoints {
     ($(
@@ -42,12 +38,6 @@ macro_rules! rrf_entrypoints {
 }
 
 rrf_entrypoints! {
-    /// Fuse two ranked lists with Reciprocal Rank Fusion using the default
-    /// constant (`60.0`) and return the top-`top_k` rows sorted by fused
-    /// score descending.
-    pub fn rrf(a: &[RankedHit], b: &[RankedHit], top_k: usize) {
-        rrf_k(a, b, top_k, DEFAULT_RRF_K)
-    }
     /// Fuse two ranked lists with Reciprocal Rank Fusion using a caller-supplied
     /// constant `k` and return the top-`top_k` rows sorted by fused score
     /// descending. Use this variant when the RRF constant comes from config

@@ -20,7 +20,7 @@ use crate::domains::retrieval::scope::{self, Domain, Domains, Filters};
 use crate::domains::retrieval::unified::{self, fuse_domains::UnifiedHit};
 use crate::prelude::*;
 use crate::store::Connection;
-use crate::utilities::activity::{self, Outcome, command};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 use crate::utilities::pagination::PageMeta;
 use crate::utilities::pagination::{PageWindow, page_meta, page_window};
@@ -114,25 +114,26 @@ pub fn run(ctx: &mut Ctx<'_>, req: Request, track: bool) -> Result<FindResult> {
     let query = activity::bounded_text(&req.query);
     let repo = req.repo.clone();
     let result = find(ctx, req, track);
-    let summary = result.as_ref().map(|r| {
-        let mut per_domain = std::collections::BTreeMap::new();
-        for hit in &r.hits {
-            *per_domain.entry(hit.domain.clone()).or_insert(0_usize) += 1;
-        }
-        serde_json::json!({
-            "query": query,
-            "hits": per_domain,
-            "total": r.hits.len(),
-            "query_id": r.query_id,
-            "top": r.hits.iter().take(5).map(|h| h.id.clone()).collect::<Vec<_>>(),
-        })
-    });
-    let outcome = match &summary {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
-    activity::record_in(ctx, command::FIND, started, &outcome, repo.as_deref());
-    result
+    activity::finish(
+        ctx,
+        command::FIND,
+        started,
+        repo.as_deref(),
+        result,
+        |found| {
+            let mut per_domain = std::collections::BTreeMap::new();
+            for hit in &found.hits {
+                *per_domain.entry(hit.domain.clone()).or_insert(0_usize) += 1;
+            }
+            serde_json::json!({
+                "query": query,
+                "hits": per_domain,
+                "total": found.hits.len(),
+                "query_id": found.query_id,
+                "top": found.hits.iter().take(5).map(|h| h.id.clone()).collect::<Vec<_>>(),
+            })
+        },
+    )
 }
 
 /// The unified search itself, wrapped by [`run`] so the activity row is

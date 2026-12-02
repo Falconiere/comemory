@@ -20,12 +20,11 @@ use axum::{Json, Router};
 use serde_json::Value;
 
 use crate::domains::maintenance;
-use crate::prelude::*;
 use crate::serve::AppState;
 use crate::serve::envelope::Envelope;
 use crate::serve::jobs;
 use crate::serve::routes::maint::prune::split_confirm;
-use crate::serve::routes::mutate_response::with_lazy_ctx;
+use crate::serve::routes::mutate_response::{job_value, with_lazy_ctx};
 use crate::serve::routes::{
     RouteEntry, accepted, guard_job, guard_mutating, require_confirm, respond,
 };
@@ -129,10 +128,7 @@ async fn run(State(state): State<AppState>, Json(body): Json<Value>) -> Response
         state.write_permit().clone(),
         "gc",
         true,
-        move || {
-            let resp = with_lazy_ctx(&job_state, |ctx| maintenance::gc::run(ctx, req))?;
-            serde_json::to_value(resp).map_err(Error::Json)
-        },
+        move || job_value(&job_state, |ctx| maintenance::gc::run(ctx, req)),
     );
     accepted("gc.run", job, started)
 }

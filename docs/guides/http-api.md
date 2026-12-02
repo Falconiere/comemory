@@ -260,7 +260,7 @@ disagree, trust the running server.
 
 | Method + path | CLI command | Notes |
 |---|---|---|
-| ○ `POST /eval` | `eval` | **job**, read-class — no read-only gate, no confirm |
+| ○ `POST /eval` | `eval` | **job**, read-class — no read-only gate, no confirm. Records an `eval_runs` row (and takes the write permit) except on a `--read-only` server, which scores without recording |
 | ○ `GET /eval/history` | `eval.history` | past eval runs |
 | ● `POST /tune` | `tune` | **job**; confirm only when `"apply":true` |
 | ● `POST /bandit` | `bandit` | **job**; always mutating (upserts `bandit_arms`); confirm only when `"apply":true` |
@@ -696,7 +696,8 @@ serializes **all** mutating work, jobs and synchronous requests alike:
 
 - a mutating **job** awaits the permit and holds it for its full duration —
   a second `POST /code/index` while one is running just queues
-  (`status: "queued"`) until the first releases it;
+  (`status: "queued"`) until the first releases it. At most 8 jobs may wait
+  at once; a mutating job request past that answers `503 busy`;
 - a synchronous mutating **request** (`POST /memories`, `DELETE
   /memories/{id}`, …) `try_acquire`s instead — if the permit is held, it
   answers immediately with `503`, `code: "busy"`, and a `Retry-After: 5`

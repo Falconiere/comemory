@@ -396,3 +396,17 @@ fn automatic_embedding_receives_the_folded_saved_body() {
     assert_eq!(observed, "Chosen title\n\nActual body");
     assert_eq!(observed.trim_end(), body.trim_end());
 }
+
+#[test]
+fn run_rejects_a_body_that_is_empty_after_trim() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let paths = Paths::new(home.path());
+    paths.ensure_dirs().expect("ensure_dirs");
+    let mut conn = connection::open(paths.db_path()).expect("open db");
+    let cfg = Config::defaults();
+    let mut ctx = Ctx::borrowed(&paths, &cfg, &mut conn);
+
+    let err = run(&mut ctx, request(" \n\t ")).expect_err("blank body must be refused");
+
+    assert!(matches!(err, Error::BadRequest(_)), "got {err:?}");
+}

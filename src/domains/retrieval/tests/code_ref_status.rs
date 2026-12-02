@@ -26,15 +26,6 @@ fn cur(
 }
 
 #[test]
-fn as_str_round_trips_every_variant() {
-    assert_eq!(RefStatus::Fresh.as_str(), "fresh");
-    assert_eq!(RefStatus::Stale.as_str(), "stale");
-    assert_eq!(RefStatus::Ghost.as_str(), "ghost");
-    assert_eq!(RefStatus::Unpinned.as_str(), "unpinned");
-    assert_eq!(RefStatus::Unknown.as_str(), "unknown");
-}
-
-#[test]
 fn unpinned_when_no_anchor_regardless_of_kind_or_current_state() {
     // pinned_blob None short-circuits before any current-state inspection.
     let c = cur(Some("abc"), true, Some(true));

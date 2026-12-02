@@ -90,3 +90,52 @@ fn recall_status_route() {
         "GET /learning/recall-status data must equal `comemory recall-status --json` after feedback"
     );
 }
+
+/// `POST /eval` on a `--read-only` server scores without inserting an
+/// `eval_runs` row; on a writable server the same call records one.
+#[test]
+fn eval_on_a_read_only_server_records_no_eval_runs_row() {
+    for (read_only, expected_rows) in [(true, 0), (false, 1)] {
+        let root = tempfile::tempdir().expect("tempdir");
+        let out = Command::new(cargo_bin("comemory"))
+            .env("COMEMORY_DATA_DIR", root.path().join(".comemory"))
+            .args([
+                "--json",
+                "save",
+                "advisory locks order migrations",
+                "--kind",
+                "note",
+            ])
+            .output()
+            .expect("run comemory save");
+        assert!(out.status.success(), "save failed");
+        let saved: serde_json::Value =
+            serde_json::from_str(String::from_utf8_lossy(&out.stdout).trim()).expect("save json");
+        let id = saved["data"]["id"]
+            .as_str()
+            .or(saved["id"].as_str())
+            .expect("id");
+        let golden = root.path().join("golden.yaml");
+        std::fs::write(
+            &golden,
+            format!("- query: advisory lock\n  relevant: [{id}]\n"),
+        )
+        .expect("write golden");
+        let allow = root.path().to_str().expect("utf8 path").to_string();
+        let mut args = vec!["--allow-path", allow.as_str()];
+        if read_only {
+            args.push("--read-only");
+        }
+        let srv = ServeHome::spawn_in(root, &args, &[]);
+        srv.job(
+            "/eval",
+            &json!({ "golden": golden, "golden_only": true, "k": 5 }),
+        );
+        let history = srv.get("/eval/history");
+        assert_eq!(
+            history.as_array().expect("history array").len(),
+            expected_rows,
+            "read_only={read_only}: {history}"
+        );
+    }
+}

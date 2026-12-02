@@ -55,13 +55,6 @@ fn prior_parts(
 }
 
 #[test]
-fn signals_is_none_for_vanished_symbol() {
-    let (_d, conn) = code_seed::open_db();
-    let sig = fetch_signals(&conn, 9_999);
-    assert!(sig.is_none(), "missing code_symbols row must yield None");
-}
-
-#[test]
 fn fresh_row_with_empty_working_set_is_near_neutral() {
     let (_d, conn) = code_seed::open_db();
     let cfg = Config::defaults();

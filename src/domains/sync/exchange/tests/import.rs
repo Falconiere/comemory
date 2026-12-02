@@ -524,3 +524,66 @@ fn the_legacy_wire_records_an_absent_vector_as_a_backlog_entry() {
         comemory::store::needs_embedding::Reason::Absent
     );
 }
+
+#[test]
+fn a_remote_upsert_never_patches_a_memory_with_an_unpushed_local_edit() {
+    let home = tempfile::tempdir().expect("tempdir");
+    let paths = Paths::new(home.path());
+    paths.ensure_dirs().expect("ensure_dirs");
+    let mut conn = connection::open(paths.db_path()).expect("open db");
+    let cfg = Config::defaults();
+    let mut ctx = Ctx::borrowed(&paths, &cfg, &mut conn);
+    let body = "a memory whose local save the platform has not seen yet";
+    save::run(
+        &mut ctx,
+        save::Request {
+            body: body.to_string(),
+            title: None,
+            kind: Kind::Note,
+            repo: "demo".into(),
+            tags: Vec::new(),
+            author: String::new(),
+            quality: 3,
+            supersedes: Vec::new(),
+            vector: None,
+            ref_file: Vec::new(),
+            ref_symbol: Vec::new(),
+        },
+        false,
+        None,
+    )
+    .expect("seed save");
+    let id = memory_id(body);
+    let import = |ctx: &mut Ctx<'_>| {
+        exchange::import::run(
+            ctx,
+            exchange::ImportRequest {
+                cursor: 0,
+                entries: vec![import_entry(body, SyncOp::Upsert)],
+            },
+            None,
+        )
+        .expect("import")
+        .results
+        .remove(0)
+    };
+
+    let kept = import(&mut ctx);
+    assert_eq!(kept.status, exchange::ImportStatus::Exists, "{kept:?}");
+    let store = MemoryStore::new(paths.clone());
+    assert!(store.load(&id).expect("live").frontmatter.tags.is_empty());
+
+    // Once the push cursor passes the local entry, the remote frontmatter applies.
+    let head = sync_log::head_seq(ctx.conn().expect("conn")).expect("head");
+    let conn = ctx.conn().expect("conn");
+    comemory::store::sync_state::ensure(conn, "ws", "https://example.test").expect("ensure");
+    comemory::store::sync_state::set_pushed(conn, "ws", head, "2026-09-06T12:00:00Z")
+        .expect("pushed");
+    let applied = import(&mut ctx);
+    assert_eq!(
+        applied.status,
+        exchange::ImportStatus::Accepted,
+        "{applied:?}"
+    );
+    assert_eq!(store.load(&id).expect("live").frontmatter.tags, ["sync"]);
+}

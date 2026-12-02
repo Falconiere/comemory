@@ -66,7 +66,7 @@ indexmap = { version = "2", features = ["serde"] }
 libsqlite3-sys = "0.39"
 once_cell = "1"
 owo-colors = "4"
-nix = { version = "0.31", default-features = false, features = ["process", "resource"] }
+nix = { version = "0.31", default-features = false, features = ["fs", "process", "resource"] }
 regex = "1"
 # The MCP stdio adapter (`src/mcp/`): Apache-2.0, server side only — no client,
 # no HTTP transports, so `default-features = false` keeps the tree to the
@@ -117,8 +117,9 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # url 2.5.8 was published with a duplicate Debug impl on `Url` that fails to
-# compile under recent rustc; pin transitive dep to last good release.
-url = "=2.5.7"
+# compile under recent rustc, and <= 2.5.8 overflows the stack in
+# `Url::origin()` on nested `blob:` URLs (RUSTSEC-2026-0592); 2.5.9 fixes both.
+url = "2.5.9"
 unicode-normalization = "0.1"
 # `comemory watch`'s socket. `rustls-tls-native-roots` matches the TLS backend
 # `reqwest` already uses above, so no second TLS stack enters the build.

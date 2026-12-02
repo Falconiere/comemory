@@ -6,7 +6,7 @@ use crate::domains::sync::exchange::import_rules;
 use crate::domains::sync::exchange::{ImportRequest, ImportResponse, ImportStatus};
 use crate::prelude::*;
 use crate::store::sync_log;
-use crate::utilities::activity::{self, Outcome, command};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 
 const MAX_ENTRIES: usize = 500;
@@ -20,8 +20,8 @@ pub fn run(
     let started = Instant::now();
     let entries = req.entries.len();
     let result = apply_batch(ctx, req, author_override);
-    let summary = result.as_ref().map(|r| {
-        let applied = r
+    activity::finish(ctx, command::SYNC_IMPORT, started, None, result, |done| {
+        let applied = done
             .results
             .iter()
             .filter(|item| item.status == ImportStatus::Accepted)
@@ -29,16 +29,10 @@ pub fn run(
         serde_json::json!({
             "entries": entries,
             "applied": applied,
-            "skipped": r.results.len().saturating_sub(applied),
-            "head_seq": r.head_seq,
+            "skipped": done.results.len().saturating_sub(applied),
+            "head_seq": done.head_seq,
         })
-    });
-    let outcome = match &summary {
-        Ok(value) => Outcome::Ok(value),
-        Err(e) => Outcome::Failed(e),
-    };
-    activity::record_in(ctx, command::SYNC_IMPORT, started, &outcome, None);
-    result
+    })
 }
 
 /// The import itself, wrapped by [`run`] so the activity row is written once,

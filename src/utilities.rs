@@ -32,6 +32,8 @@ pub mod context;
 pub(crate) mod dated_id;
 /// SHA-256 hex digests and the lowercase-hex shape check built on them.
 pub(crate) mod digest;
+/// Durable replace of a file: fsync the staged bytes, rename, fsync the directory.
+pub mod durable_write;
 /// Shared embed-command shell-out (`COMEMORY_EMBED_CMD`).
 pub mod embed;
 /// Pure decoding of `--vector` CSV and `{"embedding":[..]}` JSON payloads.
@@ -57,6 +59,8 @@ pub mod ordered_details;
 pub mod pagination;
 /// Canonicalize-and-contain path checks shared by every filesystem surface.
 pub mod path_containment;
+/// The platform `{ok, data, error}` JSON envelope.
+pub(crate) mod platform_envelope;
 /// Owner-only (`0600`) files written atomically: temp file, then rename.
 pub mod private_file;
 /// The progress / cancellation contract long-running jobs report through.

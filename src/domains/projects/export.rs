@@ -12,7 +12,7 @@ use crate::prelude::*;
 use crate::store::Connection;
 use crate::store::project_table_shape::carried;
 use crate::store::{project_read, project_transfer};
-use crate::utilities::activity::{Outcome, command, record_in};
+use crate::utilities::activity::{self, command};
 use crate::utilities::context::Ctx;
 use crate::utilities::project_error::ProjectError;
 use crate::utilities::uuid;
@@ -37,15 +37,14 @@ impl Command for Request {
     fn execute(self, ctx: &mut Ctx<'_>, _actor: &Actor) -> Result<Bundle> {
         let started = Instant::now();
         let result = export(ctx, &self);
-        let summary = result
-            .as_ref()
-            .map(|b| serde_json::json!({"id": b.project_id, "digest": b.digest}));
-        let outcome = match &summary {
-            Ok(value) => Outcome::Ok(value),
-            Err(e) => Outcome::Failed(e),
-        };
-        record_in(ctx, command::PROJECT_EXPORT, started, &outcome, None);
-        result
+        activity::finish(
+            ctx,
+            command::PROJECT_EXPORT,
+            started,
+            None,
+            result,
+            |bundle| serde_json::json!({"id": bundle.project_id, "digest": bundle.digest}),
+        )
     }
 }
 
