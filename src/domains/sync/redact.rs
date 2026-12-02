@@ -23,6 +23,21 @@ pub fn scan_with_override(
     Ok(scan(body))
 }
 
+/// [`scan_with_override`] over the whole pushed record: `body` joined with the
+/// JSON of the other fields that leave the machine (tags, references, relations).
+///
+/// # Errors
+/// Propagates store failures and an unserializable `extras`.
+pub fn scan_record_with_override(
+    conn: &Connection,
+    memory_id: &str,
+    body: &str,
+    extras: &impl serde::Serialize,
+) -> Result<Option<String>> {
+    let text = format!("{body}\n{}", serde_json::to_string(extras)?);
+    scan_with_override(conn, memory_id, &text)
+}
+
 #[cfg(test)]
 #[path = "tests/redact.rs"]
 mod tests;

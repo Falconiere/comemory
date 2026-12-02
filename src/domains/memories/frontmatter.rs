@@ -132,6 +132,8 @@ impl Frontmatter {
 
     /// Split a markdown file starting with `---\n…\n---\n` into frontmatter + body.
     pub fn split(raw: &str) -> Result<(Self, String)> {
+        // A file saved by a CRLF editor (or git autocrlf) must parse too.
+        let raw = raw.replace("\r\n", "\n");
         let stripped = raw
             .strip_prefix("---\n")
             .ok_or_else(|| Error::Other("missing leading '---'".into()))?;

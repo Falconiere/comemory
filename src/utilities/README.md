@@ -45,7 +45,7 @@ One line per file, named after its primary item:
 | `embedding_input.rs` | `parse_payload` | Pure decoding of a `--vector` CSV list and a `{"embedding":[..]}` JSON payload — no process I/O |
 | `error_code.rs` | `classify` | The transport-neutral `Error → (code, Class)` mapping: the code words and classes `serve::envelope::status_and_code` emits today, extracted so `serve` (`Class → StatusCode`) and `mcp` (`Class → tool-level error`, `Internal` excepted) share one exhaustive match; `classify_project` is its nested arm for the twenty-two project codes |
 | `exit_code.rs` | `exit_code` | The sysexits code `main.rs` exits with for a returned `Error` (moved out of `main.rs` so it is testable); a project refusal's code follows its `Class` through `exit_for_class` |
-| `fetch.rs` | `exchange` | `curl` (falling back to `wget`) HTTP: `exchange`, `download`, `final_url`; no in-process TLS stack |
+| `fetch.rs` | `download` | `curl` (falling back to `wget`) release-asset HTTP for `comemory upgrade`: `download`, `final_url`; no in-process TLS stack |
 | `file_lock.rs` | `FileLock` | Exclusive advisory lock over a sibling lock file, held by the source registry's read-modify-write cycle, by `store::migrate`'s preflight snapshot, and by the sync pass (`sync.lock`); `try_acquire` answers "already held" without waiting, for the `--action auto` queue slot |
 | `http_error.rs` | `map_reqwest` | Outbound `reqwest` transport errors mapped into `crate::Error` with the source chain preserved |
 | `id_list.rs` | `csv_unique` | Comma-separated flag values split, trimmed, de-duplicated in first-mention order, plus the memory-id and symbol-id list parsers built on it |
@@ -53,6 +53,7 @@ One line per file, named after its primary item:
 | `pagination.rs` | `Page` | The requested `PageWindow`, the generic `{items, limit, offset, total, has_more}` envelope, the retrieval `PageMeta` cursor, and the `page_window` / `page_meta` builders — the single home of the `limit == 0` means "all" rule |
 | `platform_envelope.rs` | `parse_data` | The platform `{ok, data, error}` body shared by capture and sync. Each caller keeps its own HTTP status policy |
 | `path_containment.rs` | `resolve_within` | Canonicalize-and-contain checks: `resolve_within` for a repo-relative `file:<repo>:<path>` id and `contain_abs` for a caller-supplied absolute path; both reject `..`, absolute, NUL, and symlink escapes |
+| `durable_write.rs` | `write_durable` | Replace a file durably: write and fsync a staged temp file, rename it over the target, fsync the parent directory; the staged file is removed on failure. Shared by memory saves and the Claude settings hook rewrite |
 | `private_file.rs` | `write_atomically` | A file only its owner can read (`0600`), written to a sibling temp file and renamed over the target, so a reader sees the old file or the whole new one and a failed write leaves no partial file; used for project transfer bundles |
 | `progress.rs` | `ProgressSink` | The progress / cancellation contract a long-running walk reports through and a job worker consumes |
 | `project_body.rs` | `body` | A raw project request body (or, via `from_value`, a parsed one) as its core request; every malformed input a schema-edge `400 invalid_request` naming its field (`body must be an object`, `<field> is required\|invalid`). Shared by the HTTP routes and `project proposal submit` |

@@ -21,7 +21,8 @@ use crate::store::remote_code_view::SHARED_EDGES;
 pub(crate) fn delete_file_edges(conn: &Connection, repo: &str, path: &str) -> Result<()> {
     let node = file_node_id(repo, path);
     conn.execute(
-        "DELETE FROM edges WHERE rel IN ('imports', 'co_changed') AND (src_id = ?1 OR dst_id = ?1)",
+        "DELETE FROM edges WHERE rel IN ('imports', 'co_changed') \
+         AND ((src_kind = 'file' AND src_id = ?1) OR (dst_kind = 'file' AND dst_id = ?1))",
         [&node],
     )?;
     Ok(())

@@ -15,7 +15,9 @@ use crate::config::Paths;
 use crate::domains::memories::MemoryStore;
 use crate::domains::sync::drain::transport::{Answer, Transport};
 use crate::domains::sync::exchange::changes::enrich_record;
-use crate::domains::sync::exchange::{ImportEntry, ImportResponse, ImportStatus, SyncOp};
+use crate::domains::sync::exchange::{
+    ImportEntry, ImportItemResult, ImportResponse, ImportStatus, SyncOp,
+};
 use crate::domains::sync::redact;
 use crate::domains::sync::repository_policy::RepositoryPolicy;
 use crate::domains::sync::skip_repos::SkipMatcher;
@@ -40,6 +42,10 @@ pub struct PushStats {
     /// Rejected by the platform allowlist gate (`repo_not_allowed`). A reject
     /// stops the push before its cursor advances.
     pub rejected_repo: u32,
+    /// Refused by the platform as `invalid`, `id_collision` or
+    /// `secret_detected`: counted and logged, not retried — only a new edit
+    /// of that memory logs a new entry that can succeed.
+    pub refused: u32,
     /// Highest local seq included in a successful batch.
     pub last_pushed_seq: i64,
     /// Highest local seq this run has read past: batches sent, and batches
@@ -148,24 +154,38 @@ fn send(
 }
 
 fn apply_response(resp: &ImportResponse, batch_high_seq: i64, stats: &mut PushStats) -> Result<()> {
-    let accepted = resp
-        .results
-        .iter()
-        .filter(|result| {
-            matches!(
-                result.status,
-                ImportStatus::Accepted | ImportStatus::Exists | ImportStatus::Deleted
-            )
-        })
-        .count();
-    let rejected = resp
-        .results
-        .iter()
-        .filter(|result| matches!(result.status, ImportStatus::RepoNotAllowed))
-        .collect::<Vec<_>>();
+    let accepted = with_status(
+        resp,
+        &[
+            ImportStatus::Accepted,
+            ImportStatus::Exists,
+            ImportStatus::Deleted,
+        ],
+    )
+    .count();
+    let rejected = with_status(resp, &[ImportStatus::RepoNotAllowed]).collect::<Vec<_>>();
     let rejected_count = u32::try_from(rejected.len())
         .map_err(|_| Error::Other("repository rejection count exceeds u32".into()))?;
     stats.rejected_repo = stats.rejected_repo.saturating_add(rejected_count);
+    // `Stale` (the server holds a newer tombstone) is dropped, as pull does.
+    // A permanent refusal must not block every later entry, so it is counted
+    // and named instead of silently passed.
+    for refused in with_status(
+        resp,
+        &[
+            ImportStatus::Invalid,
+            ImportStatus::IdCollision,
+            ImportStatus::SecretDetected,
+        ],
+    ) {
+        tracing::warn!(
+            id = %refused.id,
+            status = ?refused.status,
+            reason = refused.reason.as_deref().unwrap_or("no reason given"),
+            "platform refused memory entry; it will not sync until edited"
+        );
+        stats.refused = stats.refused.saturating_add(1);
+    }
     if let Some(first) = rejected.first() {
         return Err(Error::Other(format!(
             "platform rejected {rejected_count} memory entries under repository policy (first: {})",
@@ -177,6 +197,16 @@ fn apply_response(resp: &ImportResponse, batch_high_seq: i64, stats: &mut PushSt
     stats.pushed = stats.pushed.saturating_add(accepted);
     stats.last_pushed_seq = batch_high_seq;
     Ok(())
+}
+
+/// The results of `resp` whose status is one of `statuses`.
+fn with_status<'a>(
+    resp: &'a ImportResponse,
+    statuses: &'a [ImportStatus],
+) -> impl Iterator<Item = &'a ImportItemResult> + 'a {
+    resp.results
+        .iter()
+        .filter(move |result| statuses.contains(&result.status))
 }
 
 fn build_import_entry(
@@ -203,7 +233,17 @@ fn build_import_entry(
         };
         if matches!(log_row.op, SyncOp::Upsert | SyncOp::Restore)
             && let Some(rec) = loaded.as_ref()
-            && redact::scan_with_override(conn, &log_row.memory_id, &rec.body)?.is_some()
+            && redact::scan_record_with_override(
+                conn,
+                &log_row.memory_id,
+                &rec.body,
+                &(
+                    &rec.frontmatter.tags,
+                    &rec.frontmatter.references,
+                    &rec.frontmatter.relations,
+                ),
+            )?
+            .is_some()
         {
             stats.blocked_secrets += 1;
             return Ok(None);

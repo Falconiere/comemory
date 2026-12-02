@@ -11,7 +11,7 @@ use super::learning::{
 };
 use super::observations::{ObservationsConfig, PartialObservationsConfig};
 use super::retrieval::PartialRetrievalConfig;
-use super::sections::{EmbeddingsConfig, GitConfig, OutputConfig};
+use super::sections::GitConfig;
 use super::sync::{EmbedConfig, PartialEmbedConfig, PartialSyncConfig, SyncConfig};
 use crate::prelude::*;
 
@@ -290,8 +290,6 @@ overlay_impl! {
 pub struct Config {
     /// Git auto-sync knobs.
     pub git: GitConfig,
-    /// Reporting-only record of the active embedders.
-    pub embeddings: EmbeddingsConfig,
     /// Code-index freshness knobs.
     pub indexing: IndexingConfig,
     /// Hybrid-retrieval knobs — see [`RetrievalConfig`].
@@ -315,8 +313,6 @@ pub struct Config {
     /// The per-command activity feed — see [`ActivityConfig`].
     #[serde(default)]
     pub activity: ActivityConfig,
-    /// Emitter defaults — see [`OutputConfig`].
-    pub output: OutputConfig,
     /// Free-form caller-set hint identifying the embedder that produced the
     /// vectors (e.g. `ollama:nomic-embed-text`). Surfaced verbatim by
     /// `comemory doctor`; comemory itself never reads it as a switch.
@@ -353,10 +349,6 @@ impl Config {
                 auto_sync: false,
                 remote: String::new(),
             },
-            embeddings: EmbeddingsConfig {
-                memory_model: "nomic-embed-text-v1.5-Q".into(),
-                code_model: "jina-embeddings-v2-base-code-Q".into(),
-            },
             indexing: IndexingConfig {
                 auto_reindex: AutoReindexMode::Lazy,
                 auto_reindex_threshold_ms: 200,
@@ -383,10 +375,6 @@ impl Config {
             bandit: BanditConfig::default(),
             observations: ObservationsConfig::default(),
             activity: ActivityConfig::default(),
-            output: OutputConfig {
-                json: false,
-                color: "auto".into(),
-            },
             embed_hint: None,
             embed_cmd: None,
             document_embed_cmd: None,

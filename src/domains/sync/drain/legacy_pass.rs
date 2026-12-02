@@ -161,7 +161,8 @@ fn summarize(
     if let Some(push) = &legs.push {
         let earlier = before.push.clone().unwrap_or_default();
         report.pushed = push.pushed - earlier.pushed;
-        report.rejected = push.rejected_repo - earlier.rejected_repo;
+        report.rejected =
+            (push.rejected_repo + push.refused) - (earlier.rejected_repo + earlier.refused);
         let withheld = |p: &PushStats| p.skipped_config + p.blocked_repo + p.blocked_secrets;
         report.held += withheld(push) - withheld(&earlier);
     }

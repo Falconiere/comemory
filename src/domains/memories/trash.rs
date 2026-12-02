@@ -74,7 +74,8 @@ pub fn run(ctx: &mut Ctx<'_>, req: Request) -> Result<Page<TrashRow>> {
     let files = trash_files(&ctx.paths.trash_dir());
     let now = OffsetDateTime::now_utc();
     let conn = ctx.conn()?;
-    let rows: Vec<TrashRow> = trash_list::deleted_memories(conn)?
+    let (raw_rows, total) = trash_list::deleted_memories_page(conn, req.limit, req.offset)?;
+    let rows: Vec<TrashRow> = raw_rows
         .into_iter()
         .map(|raw| {
             let path = files.get(&raw.id);
@@ -89,7 +90,14 @@ pub fn run(ctx: &mut Ctx<'_>, req: Request) -> Result<Page<TrashRow>> {
             }
         })
         .collect();
-    Ok(Page::from_slice(rows, req.limit, req.offset))
+    let has_more = req.limit != 0 && req.offset + rows.len() < total;
+    Ok(Page::new(
+        rows,
+        req.limit,
+        req.offset,
+        Some(total),
+        has_more,
+    ))
 }
 
 /// The memory id a `memories/.trash/` entry name carries: the `{id}-`

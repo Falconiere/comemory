@@ -98,7 +98,9 @@ const LOCAL_PASSAGES: &str = "SELECT \
          CAST(document_fts.ordinal AS INTEGER) AS ordinal, \
          -bm25(document_fts) AS score \
        FROM document_fts \
-      WHERE document_fts MATCH ?1";
+      WHERE document_fts MATCH ?1 \
+        AND (?3 IS NULL OR document_fts.document_id IN \
+             (SELECT id FROM documents WHERE repo = ?3))";
 
 /// Run a BM25 search over BOTH document indexes and return the top-`k` chunk
 /// hits, best first. FTS5 MATCH parse errors are downgraded to an empty
@@ -113,7 +115,15 @@ const LOCAL_PASSAGES: &str = "SELECT \
 /// Hand-written because the builder has no compound-select form; the shared
 /// half is [`remote_document_view::SHARED_PASSAGES`] verbatim, so the
 /// precedence and approval rules have one definition.
-pub fn search(conn: &Connection, query: &str, k: usize) -> Result<Vec<DocumentFtsHit>> {
+///
+/// `repo` restricts both halves INSIDE the SQL, so the top-`k` cut is taken
+/// over that repository's chunks rather than the whole corpus.
+pub fn search(
+    conn: &Connection,
+    query: &str,
+    k: usize,
+    repo: Option<&str>,
+) -> Result<Vec<DocumentFtsHit>> {
     let match_expr = fts::build_match_query(query);
     if match_expr.is_empty() || k == 0 {
         return Ok(Vec::new());
@@ -122,7 +132,8 @@ pub fn search(conn: &Connection, query: &str, k: usize) -> Result<Vec<DocumentFt
     let sql = format!(
         "SELECT repo, key, ordinal, score FROM ({LOCAL_PASSAGES}) \
          UNION ALL \
-         SELECT repo, shared_id AS key, ordinal, score FROM ({shared}) \
+         SELECT repo, shared_id AS key, ordinal, score FROM \
+            ({shared} AND (?3 IS NULL OR remote_document_fts.repo = ?3)) \
           ORDER BY score DESC, repo ASC, key ASC, ordinal ASC \
           LIMIT ?2"
     );
@@ -132,6 +143,9 @@ pub fn search(conn: &Connection, query: &str, k: usize) -> Result<Vec<DocumentFt
         params_from_iter(vec![
             rusqlite::types::Value::from(match_expr),
             rusqlite::types::Value::from(i64::try_from(k).unwrap_or(i64::MAX)),
+            repo.map_or(rusqlite::types::Value::Null, |r| {
+                rusqlite::types::Value::Text(r.to_string())
+            }),
         ]),
         |row| {
             let repo: String = row.get(0)?;

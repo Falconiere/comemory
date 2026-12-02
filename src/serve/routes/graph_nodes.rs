@@ -13,7 +13,6 @@
 //! console pass a bare repo-relative path as the id — see
 //! `domains::graph::graph_nodes::resolve_node_id`.
 
-use std::path::Path as FsPath;
 use std::time::Instant;
 
 use axum::Router;
@@ -26,12 +25,13 @@ use crate::domains::graph::graph_nodes;
 use crate::prelude::*;
 use crate::serve::AppState;
 use crate::serve::jobs;
-use crate::serve::routes::mutate_response::with_lazy_ctx;
+use crate::serve::routes::mutate_response::job_value;
 use crate::serve::routes::{RouteEntry, accepted, guard_job, query_response};
 use crate::serve::scope::RepoScope;
 use crate::store::{code_graph_nodes, repo_marker_roots};
 use crate::utilities::context::Ctx;
 use crate::utilities::path_containment;
+use crate::utilities::repo_root::{self, RootOverrides};
 
 /// The largest file the console reads in one response.
 const SOURCE_LIMIT_BYTES: u64 = 1024 * 1024;
@@ -162,33 +162,50 @@ graph_read! {
     |ctx| graph_nodes::neighbors(ctx, &id, scope.0.as_deref(), req)
 }
 
-graph_read! {
-    /// `GET /graph/nodes/{id}/source` — read one indexed file from its local
-    /// worktree. Cloud-only synced repos answer a clear unavailable state.
-    node_source, "graph.source", scope,
-    (Path(id): Path<String>),
-    |ctx| read_node_source(ctx, &id, scope.0.as_deref())
+/// `GET /graph/nodes/{id}/source` — read one indexed file from its local
+/// worktree. Cloud-only synced repos answer a clear unavailable state. Hand
+/// written (not `graph_read!`) because it also needs the `serve --root`
+/// overrides off the state.
+async fn node_source(
+    State(state): State<AppState>,
+    scope: RepoScope,
+    Path(id): Path<String>,
+) -> Response {
+    let roots = state.roots().clone();
+    query_response(state, "graph.source", move |ctx| {
+        read_node_source(ctx, &id, scope.0.as_deref(), &roots)
+    })
+    .await
 }
 
 /// Resolve one indexed node against its local worktree, with containment and
 /// a response size limit. A synced cloud projection has no local root.
-fn read_node_source(ctx: &mut Ctx<'_>, id: &str, scope: Option<&str>) -> Result<NodeSource> {
+fn read_node_source(
+    ctx: &mut Ctx<'_>,
+    id: &str,
+    scope: Option<&str>,
+    roots: &RootOverrides,
+) -> Result<NodeSource> {
     let (repo, path) = graph_nodes::resolve_node_id(id, scope)?;
     let conn = ctx.conn()?;
     if code_graph_nodes::fetch_node(conn, &repo, &path)?.is_none() {
         return Err(Error::NotFound(format!("graph node {id}")));
     }
-    let Some(raw_root) = repo_marker_roots::root_path(conn, &repo)? else {
+    if !roots.contains_key(&repo) && repo_marker_roots::root_path(conn, &repo)?.is_none() {
         return Ok(NodeSource {
             content: None,
             reason: Some("no_local_worktree"),
         });
-    };
-    let Ok(root) = FsPath::new(&raw_root).canonicalize() else {
-        return Ok(NodeSource {
-            content: None,
-            reason: Some("worktree_missing"),
-        });
+    }
+    let root = match repo_root::resolve_root(conn, &repo, roots) {
+        Ok(root) => root,
+        Err(Error::BadRequest(_)) => {
+            return Ok(NodeSource {
+                content: None,
+                reason: Some("worktree_missing"),
+            });
+        }
+        Err(e) => return Err(e),
     };
     let file = path_containment::resolve_within(&root, &path)?;
     let Ok(metadata) = file.metadata() else {
@@ -238,13 +255,12 @@ async fn recompute(State(state): State<AppState>) -> Response {
         "graph-recompute",
         true,
         move || {
-            let resp = with_lazy_ctx(&job_state, |ctx| {
+            job_value(&job_state, |ctx| {
                 crate::domains::graph::graph_recompute::run(
                     ctx,
                     crate::domains::graph::graph_recompute::Request {},
                 )
-            })?;
-            serde_json::to_value(resp).map_err(Error::Json)
+            })
         },
     );
     accepted("graph.recompute", job, started)

@@ -677,7 +677,7 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/domains/maintenance/upgrade.rs | comemory::domains::maintenance::upgrade; crate-root-alias | none | none | domains::maintenance | src/domains/maintenance/upgrade.rs | retain |
 | src/domains/maintenance/upgrade/channel.rs | comemory::domains::maintenance::upgrade::channel; crate-root-alias | src/domains/maintenance/upgrade/tests/channel.rs | none | domains::maintenance | src/domains/maintenance/upgrade/channel.rs | retain |
 | src/domains/maintenance/upgrade/installer.rs | comemory::domains::maintenance::upgrade::installer; crate-root-alias | src/domains/maintenance/upgrade/tests/installer.rs | none | domains::maintenance | src/domains/maintenance/upgrade/installer.rs | retain |
-| src/domains/maintenance/upgrade/release.rs | comemory::domains::maintenance::upgrade::release; crate-root-alias | none | none | domains::maintenance | src/domains/maintenance/upgrade/release.rs | retain |
+| src/domains/maintenance/upgrade/release.rs | comemory::domains::maintenance::upgrade::release; crate-root-alias | src/domains/maintenance/upgrade/tests/release.rs | none | domains::maintenance | src/domains/maintenance/upgrade/release.rs | retain |
 | src/domains/maintenance/upgrade/version.rs | comemory::domains::maintenance::upgrade::version; crate-root-alias | src/domains/maintenance/upgrade/tests/version.rs | none | domains::maintenance | src/domains/maintenance/upgrade/version.rs | retain |
 | src/domains/memories.rs | comemory::domains::memories; crate-root-alias | none | none | domains::memories | src/domains/memories.rs | retain |
 | src/domains/memories/delete.rs | comemory::domains::memories::delete; breaking 0.34.0 docs/designs/2026-09-17-domain-first-migration-inventory.md#rust-module-path-release-note-for-0340 | none | none | domains::memories | src/domains/memories/delete.rs | retain |
@@ -1016,6 +1016,7 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/store/rebuild_copy.rs | comemory::store::rebuild_copy; preserve | src/store/tests/rebuild_copy.rs | none | infrastructure::store | src/store/rebuild_copy.rs | retain |
 | src/store/rebuild_copy_code.rs | comemory::store::rebuild_copy_code; preserve | src/store/tests/rebuild_copy_code.rs | none | infrastructure::store | src/store/rebuild_copy_code.rs | retain |
 | src/store/rebuild_copy_documents.rs | comemory::store::rebuild_copy_documents; preserve | src/store/tests/rebuild_copy_documents.rs | none | infrastructure::store | src/store/rebuild_copy_documents.rs | retain |
+| src/store/rebuild_copy_memory.rs | comemory::store::rebuild_copy_memory; preserve | none | none | infrastructure::store | src/store/rebuild_copy_memory.rs | retain |
 | src/store/rebuild_copy_projects.rs | comemory::store::rebuild_copy_projects; preserve | none | none | infrastructure::store | src/store/rebuild_copy_projects.rs | retain |
 | src/store/rebuild_copy_history.rs | comemory::store::rebuild_copy_history; preserve | src/store/tests/rebuild_copy_history.rs | none | infrastructure::store | src/store/rebuild_copy_history.rs | retain |
 | src/store/rebuild_copy_learning.rs | comemory::store::rebuild_copy_learning; preserve | none | none | infrastructure::store | src/store/rebuild_copy_learning.rs | retain |
@@ -1105,6 +1106,7 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/utilities/project_body.rs | comemory::utilities::project_body; preserve | src/utilities/tests/project_body.rs | none | shared::utilities | src/utilities/project_body.rs | retain |
 | src/utilities/secret_scan.rs | comemory::utilities::secret_scan; preserve | src/utilities/tests/secret_scan.rs | src/utilities/rules.toml | shared::utilities | src/utilities/secret_scan.rs | retain |
 | src/utilities/digest.rs | private | src/utilities/tests/digest.rs | none | shared::utilities | src/utilities/digest.rs | retain |
+| src/utilities/durable_write.rs | comemory::utilities::durable_write; crate-root-alias | src/utilities/tests/durable_write.rs | none | shared::utilities | src/utilities/durable_write.rs | retain |
 | src/utilities/embed.rs | comemory::utilities::embed; crate-root-alias | src/utilities/tests/embed.rs | none | shared::utilities | src/utilities/embed.rs | retain |
 | src/utilities/embedding_input.rs | private | src/utilities/tests/embedding_input.rs | none | shared::utilities | src/utilities/embedding_input.rs | retain |
 | src/utilities/error_code.rs | comemory::utilities::error_code; preserve | src/utilities/tests/error_code.rs | none | shared::utilities | src/utilities/error_code.rs | retain |
@@ -1142,4 +1144,5 @@ telemetry vocabulary; SimHash is a shared utility, so neither is a domain callba
 | src/store/code_labels.rs | comemory::store::code_labels; preserve | none | none | infrastructure::store | src/store/code_labels.rs | retain |
 | src/store/document_vectors.rs | comemory::store::document_vectors; preserve | src/store/tests/document_vectors.rs | none | infrastructure::store | src/store/document_vectors.rs | retain |
 | src/store/schema_embeddings.rs | comemory::store::schema_embeddings; preserve | none | none | infrastructure::store | src/store/schema_embeddings.rs | retain |
+| src/domains/documents/document/inbound.rs | private | none | none | domains::documents | src/domains/documents/document/inbound.rs | retain |
 | src/domains/documents/document/relabel.rs | private | none | none | domains::documents | src/domains/documents/document/relabel.rs | retain |

@@ -158,8 +158,8 @@ pub fn run_legs_with_documents(
             filters,
             query.domain_filters.path_globs,
             pool,
-            document_embedding.map(|(vector, _)| vector),
-            document_embedding.map(|(_, model)| model),
+            document_embedding,
+            cfg.retrieval.memory_threshold,
         )?
     } else {
         Vec::new()

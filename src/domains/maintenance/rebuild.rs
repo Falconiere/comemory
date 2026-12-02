@@ -256,7 +256,15 @@ fn build_new_db(old_db: &Path, tmp_path: &Path, paths: &Paths) -> Result<()> {
     let tx = conn.transaction()?;
 
     let store = MemoryStore::new(paths.clone());
-    for rec in store.list()? {
+    let (records, skipped) = store.list_counting_skipped()?;
+    if skipped > 0 {
+        // `run` reports nothing on success by contract, so the loss is a warning.
+        tracing::warn!(
+            skipped,
+            "rebuild skipped memory files it could not read or parse; they are absent from the new database"
+        );
+    }
+    for rec in records {
         let md_path = rec.path.to_string_lossy();
         crate::domains::memories::mirror::insert_row(
             &tx,

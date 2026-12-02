@@ -3,8 +3,8 @@
 //! Mints the organization-scoped key via `POST /v1/device/mint-org-key` and
 //! persists it as [`AuthFile`](crate::domains::sync::auth_file::AuthFile) — one `auth.json`
 //! schema shared with `sync`, which reads the same file. HTTP for device
-//! auth shells out through [`crate::utilities::fetch`] (curl/wget). Sync and capture
-//! use in-process reqwest with the `rustls` feature for https platforms.
+//! auth, sync and capture all use in-process reqwest with the `rustls` feature
+//! for https platforms (no bearer ever reaches a child process's argv).
 //! CLI-only: there is no `/api/v1` route for `auth`.
 
 /// Resolve the platform API base URL (`--api-url` / `COMEMORY_API` / default).

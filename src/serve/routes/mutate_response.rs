@@ -74,6 +74,15 @@ pub(crate) fn with_lazy_ctx<T>(
     run(&mut Ctx::lazy(state.paths(), &cfg))
 }
 
+/// [`with_lazy_ctx`] for a background job body: run the core, then encode
+/// its response as the job's JSON result.
+pub(crate) fn job_value<T: serde::Serialize>(
+    state: &AppState,
+    run: impl FnOnce(&mut Ctx<'_>) -> Result<T>,
+) -> Result<serde_json::Value> {
+    serde_json::to_value(with_lazy_ctx(state, run)?).map_err(Error::Json)
+}
+
 /// [`mutate_blocking`] over [`with_ctx`]: the closure sees only the context,
 /// as in [`super::query_response`]. A handler that also needs the state, or
 /// that validates before opening the connection, composes the two itself.

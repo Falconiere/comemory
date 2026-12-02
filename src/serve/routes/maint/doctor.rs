@@ -24,7 +24,7 @@ use crate::prelude::*;
 use crate::serve::AppState;
 use crate::serve::envelope::Envelope;
 use crate::serve::jobs::{self, worker::RegistryProgressSink};
-use crate::serve::routes::mutate_response::with_lazy_ctx;
+use crate::serve::routes::mutate_response::{job_value, with_lazy_ctx};
 use crate::serve::routes::{RouteEntry, accepted, guard_job, respond};
 use crate::utilities::blocking::run_blocking;
 
@@ -168,10 +168,9 @@ async fn reembed(
         true,
         move |job_id| {
             let sink = RegistryProgressSink::new(registry, job_id);
-            let resp = with_lazy_ctx(&job_state, |ctx| {
+            job_value(&job_state, |ctx| {
                 maintenance::reembed::run(ctx, req, &cmd, Some(&sink))
-            })?;
-            serde_json::to_value(resp).map_err(Error::Json)
+            })
         },
     );
     accepted("doctor.reembed", job, started)

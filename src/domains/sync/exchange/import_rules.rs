@@ -6,8 +6,8 @@ use crate::domains::memories::delete;
 use crate::domains::memories::id::is_valid_memory_id;
 use crate::domains::memories::journal;
 use crate::domains::sync::exchange::import_state::{
-    frontmatter_equal, id_collision, stale_for_cursor, trash_file_exists, trashed_with_hash,
-    validate_record,
+    frontmatter_equal, has_unpushed_local_edit, id_collision, stale_for_cursor, trash_file_exists,
+    trashed_with_hash, validate_record,
 };
 use crate::domains::sync::exchange::import_write::{patch_frontmatter, write_new_memory};
 use crate::domains::sync::exchange::{
@@ -235,6 +235,12 @@ fn apply_upsert(
     if let Ok(rec) = store.load(&entry.id) {
         if frontmatter_equal(&rec, record) {
             out.status = ImportStatus::Exists;
+        } else if has_unpushed_local_edit(ctx.conn()?, &entry.id)? {
+            // The push re-reads the markdown; patching now would send the
+            // remote's values back and lose the local edit on both devices.
+            tracing::info!(id = %entry.id, "pull kept an unpushed local edit");
+            out.status = ImportStatus::Exists;
+            out.reason = Some("unpushed local edit kept".into());
         } else {
             accept_patch(
                 ctx,

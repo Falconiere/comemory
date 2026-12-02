@@ -85,7 +85,13 @@ pub fn route_documents(
         return Ok(Vec::new());
     }
     let matcher = build_path_matcher(path_globs)?;
-    let mut winners = coalesce_to_documents(document_fts::search(conn, query, k)?);
+    // Globs cannot run in SQL, so oversample the pool and trim to `k` after.
+    let pool = if matcher.is_some() {
+        k.saturating_mul(GLOB_OVERSAMPLE)
+    } else {
+        k
+    };
+    let mut winners = coalesce_to_documents(document_fts::search(conn, query, pool, filters.repo)?);
     winners.sort_by(|a, b| {
         b.score
             .total_cmp(&a.score)
@@ -97,8 +103,12 @@ pub fn route_documents(
             out.push(doc_hit);
         }
     }
+    out.truncate(k.max(1));
     Ok(out)
 }
+
+/// FTS pool multiplier when `--path` globs filter after the cut.
+const GLOB_OVERSAMPLE: usize = 8;
 
 /// Compile `globs` (Git-style patterns, OR'd together) into one matcher,
 /// or `None` when `globs` is empty (no `--path` filtering requested). An

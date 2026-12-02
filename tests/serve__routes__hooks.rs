@@ -181,3 +181,23 @@ fn v1_post_hooks_unknown_name_is_a_client_error_and_writes_nothing() {
         "an unknown hook name must write nothing"
     );
 }
+
+#[test]
+fn v1_get_hooks_refuses_a_repo_outside_the_allowed_roots() {
+    let home = TempDir::new().expect("home");
+    let allowed = TempDir::new().expect("allowed dir");
+    let outside = TempDir::new().expect("outside dir");
+    let repo = build_repo(outside.path());
+    let (base, token, _guard) = spawn_serve(
+        &home,
+        &["--allow-path", allowed.path().to_str().expect("utf8 path")],
+    );
+
+    let res = reqwest::blocking::Client::new()
+        .get(format!("{base}/api/v1/hooks"))
+        .header("X-Comemory-Token", &token)
+        .query(&[("repo", repo.to_str().expect("utf8 path"))])
+        .send()
+        .expect("v1 get hooks");
+    assert_eq!(res.status().as_u16(), 403);
+}

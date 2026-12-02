@@ -106,6 +106,9 @@ pub(crate) const COPIED_TABLES: &[&str] = &[
     "replica_receipt",
     "replica_cursor",
     "memory_needs_embedding",
+    // Explicit `--vector` embeddings exist nowhere but here; the copy keeps the
+    // survivors' rows (`rebuild_copy_memory`).
+    "memory_vec",
     "code_generation",
     "remote_code_file",
     "remote_code_symbol",
@@ -148,14 +151,16 @@ pub(crate) const RECONSTRUCTABLE_TABLES: &[(&str, &str)] = &[
         "document_vector_source",
         "active embedding generations are restarted on the next source scan",
     ),
-    ("memories", "replayed from memories/*.md"),
+    (
+        "memories",
+        "replayed from memories/*.md; access_count/last_accessed re-carried by rebuild_copy_memory",
+    ),
     ("memory_tags", "replayed from frontmatter"),
     ("memory_fts", "rebuilt by memory_row::insert"),
     (
         "memory_substring",
         "rebuilt by triggers during memory replay",
     ),
-    ("memory_vec", "BYO-vector contract: caller re-embeds"),
     ("code_ref", "materialized from frontmatter references"),
     (
         "edge_fts",

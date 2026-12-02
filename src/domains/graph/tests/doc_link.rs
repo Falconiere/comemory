@@ -252,6 +252,36 @@ fn markdown_link_resolves_uniquely_within_the_same_source() {
 }
 
 #[test]
+fn markdown_link_resolves_when_the_target_is_indexed_after_the_source() {
+    let tmp = TempDir::new().expect("tempdir");
+    let mut conn = open_db(&tmp);
+    seed_source(&conn, "src-late");
+
+    let index_id = index_markdown(
+        &mut conn,
+        &tmp,
+        "src-late",
+        None,
+        "index.md",
+        "# Index\n\nsee [the guide](sub/guide.md) for details.\n",
+    );
+    let target_id = index_markdown(
+        &mut conn,
+        &tmp,
+        "src-late",
+        None,
+        "sub/guide.md",
+        "# Guide\n\ndetails.\n",
+    );
+
+    assert_eq!(
+        references_document_edge(&conn, "document", &index_id, &target_id),
+        1,
+        "a link whose target is indexed later must still derive its edge"
+    );
+}
+
+#[test]
 fn ambiguous_markdown_link_target_derives_no_edge() {
     let tmp = TempDir::new().expect("tempdir");
     let mut conn = open_db(&tmp);

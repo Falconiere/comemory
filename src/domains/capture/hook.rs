@@ -165,12 +165,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut tmp_os = path.as_os_str().to_owned();
     tmp_os.push(".tmp");
     let tmp = PathBuf::from(tmp_os);
-    fs::write(&tmp, bytes)?;
-    if let Err(e) = fs::rename(&tmp, path) {
-        let _ = fs::remove_file(&tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    crate::utilities::durable_write::write_durable(&tmp, path, bytes)
 }
 
 #[cfg(test)]

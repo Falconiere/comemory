@@ -1,5 +1,5 @@
-//! The `memories` scan behind `GET /api/v1/trash`: every soft-deleted row,
-//! newest deletion first. On-disk join and day-countdown math stay in
+//! The `memories` scan behind `GET /api/v1/trash`: a window of the soft-deleted
+//! rows, newest deletion first. On-disk join and day-countdown math stay in
 //! `domains::memories::trash` (spec
 //! `docs/toolu/specs/2026-09-07-store-layer-chokepoint-design.md`).
 
@@ -26,10 +26,25 @@ pub struct DeletedMemoryRow {
     pub deleted_at: String,
 }
 
-/// Every soft-deleted `memories` row, ordered newest deletion first with the
+/// One `LIMIT`/`OFFSET` window of the soft-deleted `memories` rows plus the
+/// total count of soft-deleted rows. Ordered newest deletion first with the
 /// id as a stable tie-breaker (so paging is deterministic when a batch of
-/// memories was deleted in the same run).
-pub fn deleted_memories(conn: &Connection) -> Result<Vec<DeletedMemoryRow>> {
+/// memories was deleted in the same run). `limit == 0` means "all".
+pub fn deleted_memories_page(
+    conn: &Connection,
+    limit: usize,
+    offset: usize,
+) -> Result<(Vec<DeletedMemoryRow>, usize)> {
+    let total: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM memories WHERE deleted_at IS NOT NULL",
+        [],
+        |r| r.get(0),
+    )?;
+    let limit = if limit == 0 {
+        -1
+    } else {
+        i64::try_from(limit).unwrap_or(i64::MAX)
+    };
     let query = Memories::select()
         .columns_typed(&[
             &memories::id,
@@ -40,8 +55,10 @@ pub fn deleted_memories(conn: &Connection) -> Result<Vec<DeletedMemoryRow>> {
         ])
         .filter(memories::deleted_at.is_not_null())
         .order_by(memories::deleted_at.desc())
-        .order_by(memories::id.asc());
-    orm::query_all(conn, query.to_sql(), |r| {
+        .order_by(memories::id.asc())
+        .limit(limit)
+        .offset(i64::try_from(offset).unwrap_or(i64::MAX));
+    let rows = orm::query_all(conn, query.to_sql(), |r| {
         Ok(DeletedMemoryRow {
             id: r.get(0)?,
             body: r.get(1)?,
@@ -49,7 +66,8 @@ pub fn deleted_memories(conn: &Connection) -> Result<Vec<DeletedMemoryRow>> {
             repo: r.get(3)?,
             deleted_at: r.get(4)?,
         })
-    })
+    })?;
+    Ok((rows, usize::try_from(total).unwrap_or(0)))
 }
 
 #[cfg(test)]

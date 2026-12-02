@@ -65,6 +65,11 @@ const JOB_ID_BYTES: usize = 8;
 /// bounded while a late SSE subscriber still finds recent terminal states.
 pub const MAX_FINISHED: usize = 100;
 
+/// Most jobs allowed to wait (not yet running) before a new mutating job is
+/// refused with `503 busy` — each queued ingest job holds its whole request
+/// body in memory while it waits for the single write permit.
+pub const MAX_QUEUED: usize = 8;
+
 /// The job table. Constructed once in `AppState`, shared as an `Arc`.
 #[derive(Default)]
 pub struct Registry {
@@ -115,11 +120,7 @@ impl Registry {
     /// Register a new job for `command` as [`JobStatus::Queued`], returning
     /// its [`Accepted`] handle. Also runs the finished-job eviction sweep.
     pub fn insert(&self, command: &str) -> Result<Accepted> {
-        let (job, accepted) = self.new_job(command, None)?;
-        let mut jobs = self.lock()?;
-        jobs.insert(accepted.id.clone(), job);
-        evict_finished(&mut jobs);
-        Ok(accepted)
+        self.insert_checked(command, None, false)
     }
 
     /// [`Registry::insert`] with a repo label, refusing — under the SAME
@@ -130,9 +131,27 @@ impl Registry {
     /// insert would let two concurrent requests both pass the check and
     /// both queue; this is the check that counts.
     pub fn insert_for_unless_active(&self, command: &str, repo: &str) -> Result<Accepted> {
-        let (job, accepted) = self.new_job(command, Some(repo))?;
+        self.insert_checked(command, Some(repo), false)
+    }
+
+    /// The one insertion path. Under a single lock hold it refuses a
+    /// `capped` job with `Err(Error::Busy)` once [`MAX_QUEUED`] jobs are
+    /// waiting, and a `repo` job whose `(command, repo)` is already active,
+    /// so concurrent requests cannot both slip past either check.
+    pub fn insert_checked(
+        &self,
+        command: &str,
+        repo: Option<&str>,
+        capped: bool,
+    ) -> Result<Accepted> {
+        let (job, accepted) = self.new_job(command, repo)?;
         let mut jobs = self.lock()?;
-        refuse_active(&jobs, command, repo)?;
+        if capped {
+            refuse_queue_full(&jobs)?;
+        }
+        if let Some(repo) = repo {
+            refuse_active(&jobs, command, repo)?;
+        }
         jobs.insert(accepted.id.clone(), job);
         evict_finished(&mut jobs);
         Ok(accepted)
@@ -339,6 +358,18 @@ fn active_in(jobs: &HashMap<JobId, Job>, command: &str, repo: &str) -> Option<Jo
 /// [`active_in`] as the `409 index_running` refusal — the one place that
 /// error is built, so the route pre-check and the atomic insert gate
 /// report the identical `{repo, job_id}`.
+/// `Err(Error::Busy)` when [`MAX_QUEUED`] jobs are already waiting to start.
+fn refuse_queue_full(jobs: &HashMap<JobId, Job>) -> Result<()> {
+    let queued = jobs
+        .values()
+        .filter(|job| matches!(job.status, JobStatus::Queued))
+        .count();
+    if queued >= MAX_QUEUED {
+        return Err(Error::Busy(format!("{queued} jobs already queued")));
+    }
+    Ok(())
+}
+
 fn refuse_active(jobs: &HashMap<JobId, Job>, command: &str, repo: &str) -> Result<()> {
     match active_in(jobs, command, repo) {
         Some(job_id) => Err(Error::IndexRunning {
