@@ -31,7 +31,7 @@ pub fn validate_override(url: &str) -> Result<String> {
     let loopback = url.strip_prefix("http://").is_some_and(|rest| {
         // The whole authority must be the loopback host plus an optional numeric
         // port: `127.0.0.1:1@evil.example` names `evil.example`.
-        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        let authority = rest.split_once(['/', '?', '#']).map_or(rest, |(a, _)| a);
         let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
         matches!(host, "127.0.0.1" | "localhost") && port.bytes().all(|b| b.is_ascii_digit())
     });
